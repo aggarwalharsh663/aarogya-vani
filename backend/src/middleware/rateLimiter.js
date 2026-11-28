@@ -1,9 +1,22 @@
 const rateLimit = require('express-rate-limit');
 
-// Rate limiter for authentication attempts (Brute force protection)
+/**
+ * Rate Limiter for Authentication:
+ * Keyed by username (email) PLUS IP address.
+ * Ensures that multiple nurses sharing the same health centre public IP / cellular gateway
+ * are NOT locked out together if one nurse misplaces her password.
+ */
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // Limit each IP to 10 login requests per windowMs
+  max: 10, // 10 attempts per IP + username window
+  keyGenerator: (req) => {
+    const email = (req.body && typeof req.body.email === 'string')
+      ? req.body.email.toLowerCase().trim()
+      : 'anonymous';
+    const clientIp = req.ip || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
+    return `${clientIp}#${email}`;
+  },
+  validate: false,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -11,10 +24,13 @@ const authLimiter = rateLimit({
   }
 });
 
-// Rate limiter for voice intake turns and sessions
+/**
+ * Rate Limiter for Voice Intake Sessions & Turns
+ */
 const sessionLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 60, // Limit each IP to 60 voice turn requests per minute
+  max: 60, // 60 voice turn requests per minute per IP
+  validate: false,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -22,10 +38,13 @@ const sessionLimiter = rateLimit({
   }
 });
 
-// Rate limiter for cloud speech adapter stubs
+/**
+ * Rate Limiter for STT & TTS Adapters
+ */
 const speechLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 30, // Limit each IP to 30 requests per minute
+  max: 30, // 30 speech adapter requests per minute per IP
+  validate: false,
   standardHeaders: true,
   legacyHeaders: false,
   message: {

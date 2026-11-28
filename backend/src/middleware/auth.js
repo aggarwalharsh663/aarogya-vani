@@ -12,7 +12,8 @@ async function verifyToken(req, res, next) {
 
   const token = authHeader.substring(7).trim();
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    // Explicitly pin algorithm to HS256 to reject alg:none attacks and algorithm confusion
+    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
     req.user = {
       id: decoded.id,
       email: decoded.email,
@@ -24,7 +25,7 @@ async function verifyToken(req, res, next) {
     if (err.name === 'TokenExpiredError') {
       return res.status(401).json({ error: 'Unauthorized: Token has expired' });
     }
-    return res.status(401).json({ error: 'Unauthorized: Invalid token signature' });
+    return res.status(401).json({ error: 'Unauthorized: Invalid token signature or algorithm' });
   }
 }
 

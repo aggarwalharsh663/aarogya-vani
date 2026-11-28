@@ -111,7 +111,7 @@ async function query(text, params = []) {
     return { rows: [session], rowCount: 1 };
   }
 
-  if (normalized.includes('FROM sessions WHERE id = $1')) {
+  if (normalized.includes('SELECT') && normalized.includes('FROM sessions WHERE id = $1')) {
     const found = inMemoryStore.sessions.find(s => s.id === params[0]);
     return { rows: found ? [found] : [], rowCount: found ? 1 : 0 };
   }
@@ -143,9 +143,9 @@ async function query(text, params = []) {
       inMemoryStore.turns = inMemoryStore.turns.filter(t => t.session_id !== params[0]);
       inMemoryStore.consents = inMemoryStore.consents.filter(c => c.session_id !== params[0]);
       inMemoryStore.summaries = inMemoryStore.summaries.filter(sm => sm.session_id !== params[0]);
-      return { rowCount: 1 };
+      return { rows: [], rowCount: 1 };
     }
-    return { rowCount: 0 };
+    return { rows: [], rowCount: 0 };
   }
 
   // Consents

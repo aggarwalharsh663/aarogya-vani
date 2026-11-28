@@ -18,18 +18,15 @@ if (!process.env.JWT_SECRET) {
   console.warn('[SECURITY WARNING] No JWT_SECRET set in environment. Generated random 256-bit secret for this session.');
 }
 
-// Security: Enforce or generate random encryption key if none set
-if (!process.env.ENCRYPTION_KEY) {
-  process.env.ENCRYPTION_KEY = crypto.randomBytes(32).toString('hex');
-  console.warn('[SECURITY WARNING] No ENCRYPTION_KEY set in environment. Generated ephemeral 256-bit key for session encryption at rest.');
-}
-
 const { runMigrations } = require('./db/migrate');
 const { seedDatabase } = require('./db/seed');
 const { checkConnection } = require('./config/db');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Docker / Reverse Proxy Security: Configure trust proxy correctly
+app.set('trust proxy', 1);
 
 // Security Middleware: Helmet with strict headers
 app.use(
@@ -48,6 +45,12 @@ app.use(
   })
 );
 
+// Explicit Permissions-Policy: Ensure browser microphone is PERMITTED for voice intake
+app.use((req, res, next) => {
+  res.setHeader('Permissions-Policy', 'microphone=(self)');
+  next();
+});
+
 // Strict CORS: Only allow configured origin (defaults to local port 3000)
 const allowedOrigin = process.env.CORS_ORIGIN || 'http://localhost:3000';
 app.use(
@@ -65,14 +68,39 @@ app.use(
   })
 );
 
-// JSON body parser with strict length limits to prevent DoS
-app.use(express.json({ limit: '100kb' }));
+// JSON body parser with strict length limits & prototype pollution guard
+app.use(
+  express.json({
+    limit: '100kb',
+    verify: (req, res, buf) => {
+      const text = buf.toString('utf8');
+      if (text.includes('"__proto__"') || text.includes('"constructor"') || text.includes('"prototype"')) {
+        const err = new Error('Validation Error: Forbidden prototype manipulation key in payload');
+        err.status = 400;
+        throw err;
+      }
+    }
+  })
+);
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+
+// Payload validator: check for over-long strings across request fields
+app.use((req, res, next) => {
+  if (req.body && typeof req.body === 'object') {
+    for (const [key, val] of Object.entries(req.body)) {
+      if (typeof val === 'string' && val.length > 5000) {
+        return res.status(400).json({ error: `Validation Error: Field "${key}" exceeds 5000 character length limit` });
+      }
+    }
+  }
+  next();
+});
 
 // Access Logging: Strictly NO clinical data or patient speech logged
 app.use((req, res, next) => {
   const timestamp = new Date().toISOString();
   res.on('finish', () => {
+    // Only metadata logged: method, originalUrl, status
     console.log(`[ACCESS] ${timestamp} ${req.method} ${req.originalUrl} ${res.statusCode}`);
   });
   next();
@@ -88,7 +116,7 @@ const speechRouter = require('./routes/speech');
 app.use('/api', healthRouter);
 app.use('/health', healthRouter); // alias
 app.use('/api/auth', authRouter);
-app.use('/auth', authRouter); // alias for /auth/login and /auth/demo
+app.use('/auth', authRouter); // alias
 app.use('/api/sessions', sessionsRouter);
 app.use('/sessions', sessionsRouter); // alias
 app.use('/api/doctor', doctorRouter);
@@ -132,8 +160,12 @@ app.use('/api/*', (req, res) => {
 
 // Global error handler
 app.use((err, req, res, next) => {
+  const statusCode = err.status || 500;
+  if (statusCode === 400) {
+    return res.status(400).json({ error: err.message });
+  }
   console.error('[SERVER ERROR]', err.message);
-  res.status(500).json({ error: 'Internal Server Error' });
+  res.status(statusCode).json({ error: 'Internal Server Error' });
 });
 
 // Startup sequence
