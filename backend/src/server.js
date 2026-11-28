@@ -88,18 +88,29 @@ const speechRouter = require('./routes/speech');
 app.use('/api', healthRouter);
 app.use('/health', healthRouter); // alias
 app.use('/api/auth', authRouter);
+app.use('/auth', authRouter); // alias for /auth/login and /auth/demo
 app.use('/api/sessions', sessionsRouter);
+app.use('/sessions', sessionsRouter); // alias
 app.use('/api/doctor', doctorRouter);
 app.use('/api', speechRouter); // /api/stt and /api/tts
 
-// Serve frontend build if present, otherwise fallback to frontend public
+// Serve frontend build if present, prioritizing Vite dist build
+const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');
 const frontendBuildPath = path.resolve(__dirname, '../../frontend/build');
 const frontendPublicPath = path.resolve(__dirname, '../../frontend/public');
 
-if (fs.existsSync(frontendBuildPath)) {
+if (fs.existsSync(frontendDistPath)) {
+  app.use(express.static(frontendDistPath));
+  app.get('*', (req, res) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/auth')) {
+      return res.status(404).json({ error: 'Endpoint not found' });
+    }
+    res.sendFile(path.join(frontendDistPath, 'index.html'));
+  });
+} else if (fs.existsSync(frontendBuildPath)) {
   app.use(express.static(frontendBuildPath));
   app.get('*', (req, res) => {
-    if (req.path.startsWith('/api')) {
+    if (req.path.startsWith('/api') || req.path.startsWith('/auth')) {
       return res.status(404).json({ error: 'Endpoint not found' });
     }
     res.sendFile(path.join(frontendBuildPath, 'index.html'));
@@ -107,7 +118,7 @@ if (fs.existsSync(frontendBuildPath)) {
 } else if (fs.existsSync(frontendPublicPath)) {
   app.use(express.static(frontendPublicPath));
   app.get('*', (req, res) => {
-    if (req.path.startsWith('/api')) {
+    if (req.path.startsWith('/api') || req.path.startsWith('/auth')) {
       return res.status(404).json({ error: 'Endpoint not found' });
     }
     res.sendFile(path.join(frontendPublicPath, 'index.html'));

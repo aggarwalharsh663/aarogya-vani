@@ -70,10 +70,18 @@ router.get('/me', verifyToken, async (req, res) => {
 });
 
 /**
- * POST /api/auth/demo-nurse-login
- * One-click demo sign-in generating a verified JWT token for the seeded demo nurse
+ * POST /api/auth/demo (and POST /auth/demo)
+ * Public endpoint: works ONLY when DEMO_MODE=true
+ * Returns authenticated session for seeded demo nurse
  */
-router.post('/demo-nurse-login', async (req, res) => {
+router.post('/demo', async (req, res) => {
+  const isDemoEnabled = process.env.DEMO_MODE === 'true';
+  if (!isDemoEnabled) {
+    return res.status(403).json({
+      error: 'Demo mode is disabled in production. Set DEMO_MODE=true to enable seeded nurse demo session.'
+    });
+  }
+
   try {
     const result = await query('SELECT * FROM users WHERE role = $1 LIMIT 1', ['nurse']);
     const nurse = result.rows[0] || {
@@ -109,6 +117,16 @@ router.post('/demo-nurse-login', async (req, res) => {
     console.error('[AUTH ERROR] Demo login failed:', err.message);
     return res.status(500).json({ error: 'Demo sign-in error' });
   }
+});
+
+/**
+ * POST /api/auth/demo-nurse-login
+ * Backward compatible alias for /api/auth/demo
+ */
+router.post('/demo-nurse-login', async (req, res) => {
+  // Delegate to /demo handler logic
+  req.url = '/demo';
+  router.handle(req, res);
 });
 
 module.exports = router;

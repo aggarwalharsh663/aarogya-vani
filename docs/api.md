@@ -59,6 +59,38 @@ Content-Type: application/json
 
 ---
 
+### POST /auth/demo (and /api/auth/demo)
+Public demo endpoint enabled strictly when `DEMO_MODE=true` in environment. Generates an authenticated session token for the seeded demo nurse.
+
+**Request:**
+```http
+POST /auth/demo HTTP/1.1
+Content-Type: application/json
+```
+
+**Response (200 OK when DEMO_MODE=true):**
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": "demo-nurse-01",
+    "name": "Sunita Devi (Nurse)",
+    "email": "nurse@aarogya.in",
+    "role": "nurse",
+    "centre": "Aarogya Sub-Centre Rampur"
+  }
+}
+```
+
+**Response (403 Forbidden when DEMO_MODE is not true):**
+```json
+{
+  "error": "Demo mode is disabled in production. Set DEMO_MODE=true to enable seeded nurse demo session."
+}
+```
+
+---
+
 ### GET /api/auth/me
 Retrieves the profile and roles of the currently authenticated session.
 
@@ -416,5 +448,39 @@ Authorization: Bearer <jwt-token>
   "sessionId": "ses_9a8b7c6d-1234",
   "deleted": true,
   "message": "Patient intake record securely purged"
+}
+```
+
+---
+
+## 5. Frontend Voice Hook Contract: `useVoiceSession(language)`
+
+Shared contract for Person B and Person C implemented in `frontend/src/voice/useVoiceSession.js`:
+
+```javascript
+/**
+ * Hook Signature:
+ * const session = useVoiceSession(language);
+ *
+ * State & Actions Contract:
+ */
+{
+  // State
+  status: 'idle' | 'listening' | 'thinking' | 'speaking' | 'urgent' | 'confirming' | 'done' | 'error' | 'unsupported',
+  transcript: '',             // Live or finalized recognized patient speech
+  currentQuestion: null,      // Current prompt object { id, text, shortText }
+  urgent: false,              // Boolean emergency triage flag
+  summary: null,              // Structured summary object for doctor
+  readback: null,             // Patient readback dialogue
+  errorMessage: null,         // Error description if status === 'error'
+  isOffline: false,           // Boolean indicating offline scripted fallback
+  nurseAssistMode: false,     // Triggered after 2 failed recognitions or mic denial
+
+  // Actions
+  start: () => {},            // Starts voice intake flow / listening
+  stop: () => {},             // Stops speech recognition
+  answerYesNo: (yes) => {},   // Handles yes/no button or voice confirmation
+  submitTyped: (text) => {},  // Fallback submit for nurse-assisted typing
+  correctTranscript: (text) => {} // Edits transcript or corrects intake fact
 }
 ```

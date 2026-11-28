@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node -e \"console.log('Backend skeleton syntax check passed')\""
+    "test": "node test/backend.test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

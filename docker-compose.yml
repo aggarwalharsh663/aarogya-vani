@@ -34,6 +34,7 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      DEMO_MODE: ${DEMO_MODE:-true}
       DB_HOST: postgres
       DB_PORT: 5432
       DB_NAME: ${DB_NAME:-aarogya_vani}
