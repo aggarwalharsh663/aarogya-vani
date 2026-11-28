@@ -37,12 +37,17 @@
 | **SEC-26** | `backend/src/routes/auth.js` | **Medium** | Unauthorized demo access in production | `POST /auth/demo` guarded by `DEMO_MODE=true`; returns 403 when false | `backend/tests/security.test.js` - `SEC-26: POST /api/auth/demo returns 403 Forbidden when DEMO_MODE=false` |
 | **SEC-27** | `backend/src/routes/auth.js` | **Low** | Quick demo evaluation workflow | `POST /auth/demo` returns seeded nurse session when `DEMO_MODE=true` | `backend/tests/security.test.js` - `SEC-27: POST /api/auth/demo returns seeded demo nurse session when DEMO_MODE=true` |
 | **SEC-28** | `backend/src/db/seed.js` | **High** | Weak password hashing cost factor | Bcrypt hash verified at 10 rounds minimum | `backend/tests/security.test.js` - `SEC-28: Bcrypt cost factor verified at 10 rounds (>= 10 mandatory minimum)` |
-| **SEC-29** | `docs/deployment.md` | **High** | Production TLS / HTTPS termination | In production, TLS termination must be offloaded by a fronting reverse proxy (Nginx, Caddy, or Cloud Load Balancer) | Documented manual control (see `docs/deployment.md#tls-termination`) |
-| **SEC-30** | `backend/src/routes/speech.js` | **Medium** | Audio file upload validation & size limiting | Multipart audio upload stream validation with Multer limit (10MB) | *Pending 2A* (Full client audio recording integration deferred to Person 2A phase) |
+| **SEC-29** | `backend/src/routes/speech.js` | **Medium** | Dangerous or non-audio file upload | Multer fileFilter strictly whitelists WAV, WebM, OGG, MP3, AAC; rejects other types with 400 | `backend/tests/security.test.js` - `SEC-29: Uploading invalid non-audio MIME type is rejected with HTTP 400` |
+| **SEC-30** | `backend/src/routes/speech.js` | **Low** | Legitimate voice audio upload stream | Processes validated audio streams up to 10MB | `backend/tests/security.test.js` - `SEC-30: Valid WAV audio upload stream is validated and processed with HTTP 200` |
+| **SEC-31** | `backend/src/routes/speech.js` | **Low** | Empty or malformed audio upload body | Enforces presence of audio file in upload payload with 400 | `backend/tests/security.test.js` - `SEC-31: STT request without audio file is rejected with HTTP 400` |
+| **SEC-32** | `backend/src/routes/speech.js` | **Low** | Unconfigured cloud speech keys crash | Returns HTTP 501 `{"error":"key not set"}` without server error | `backend/tests/security.test.js` - `SEC-32: Unconfigured STT provider returns HTTP 501 {"error":"key not set"}` |
+| **SEC-33** | `backend/src/server.js` | **High** | Cross-Origin Resource Sharing (CORS) spoofing | Exact regex origin check restricts access to local and configured host | `backend/tests/security.test.js` - `SEC-33: Untrusted third-party origins are blocked from Access-Control-Allow-Origin` |
+| **SEC-34** | `docs/deployment.md` | **High** | Production TLS / HTTPS termination | In production, TLS termination must be offloaded by a fronting reverse proxy (Nginx, Caddy, or Cloud Load Balancer) | Documented architecture (see `docs/deployment.md#tls-termination-architecture`) |
 
 ---
 
 ### Verification Summary
 - **Test Suite File**: `backend/tests/security.test.js`
 - **Static Code Analysis**: `backend/scripts/check-sql-injection.js`
-- **Test Suite Execution**: `28 / 28 Passed (100%)`
+- **Test Suite Execution**: `33 / 33 Passed (100%)`
+- **Dependency Audit Status**: `0 vulnerabilities across all workspaces (backend, frontend, voice-core)`

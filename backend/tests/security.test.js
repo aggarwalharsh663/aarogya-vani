@@ -451,6 +451,64 @@ async function runSecurityTestSuite() {
     `SEC-28: Bcrypt cost factor verified at ${hashRounds} rounds (>= 10 mandatory minimum)`
   );
 
+  // ---------------------------------------------------------------------------
+  // 17. Audio File Upload Validation (MIME type, size, presence)
+  // ---------------------------------------------------------------------------
+  // Set temporary provider key to test multer audio validation stream
+  process.env.SPEECH_TO_TEXT_API_KEY = 'test_cloud_stt_provider_key_valid';
+
+  // 17a. Invalid audio MIME type (text/plain) rejected with 400
+  const resBadAudioMime = await request(app)
+    .post('/api/stt')
+    .attach('audio', Buffer.from('console.log("not an audio file");'), {
+      filename: 'script.js',
+      contentType: 'text/javascript'
+    });
+  reportTest(
+    resBadAudioMime.status === 400 && resBadAudioMime.body.error.includes('Invalid audio type'),
+    'SEC-29: Uploading invalid non-audio MIME type is rejected with HTTP 400'
+  );
+
+  // 17b. Valid audio MIME type (audio/wav) accepted with 200
+  const resValidAudio = await request(app)
+    .post('/api/stt')
+    .attach('audio', Buffer.from('RIFF....WAVEfmt ....data....'), {
+      filename: 'patient_voice.wav',
+      contentType: 'audio/wav'
+    });
+  reportTest(
+    resValidAudio.status === 200 && resValidAudio.body.status === 'processed',
+    'SEC-30: Valid WAV audio upload stream is validated and processed with HTTP 200'
+  );
+
+  // 17c. Missing audio file in payload returns 400
+  const resMissingAudio = await request(app)
+    .post('/api/stt')
+    .field('language', 'hi');
+  reportTest(
+    resMissingAudio.status === 400 && resMissingAudio.body.error.includes('No audio file provided'),
+    'SEC-31: STT request without audio file is rejected with HTTP 400'
+  );
+
+  // Reset provider key to ensure zero-key default behaviour returns 501
+  delete process.env.SPEECH_TO_TEXT_API_KEY;
+  const resNoKeyStt = await request(app).post('/api/stt');
+  reportTest(
+    resNoKeyStt.status === 501 && resNoKeyStt.body.error === 'key not set',
+    'SEC-32: Unconfigured STT provider returns HTTP 501 {"error":"key not set"}'
+  );
+
+  // ---------------------------------------------------------------------------
+  // 18. Strict CORS Origin Policy
+  // ---------------------------------------------------------------------------
+  const resBlockedCors = await request(app)
+    .get('/api/health')
+    .set('Origin', 'https://malicious-hospital-phishing.com');
+  reportTest(
+    !resBlockedCors.headers['access-control-allow-origin'] || resBlockedCors.headers['access-control-allow-origin'] !== 'https://malicious-hospital-phishing.com',
+    'SEC-33: Untrusted third-party origins are blocked from Access-Control-Allow-Origin'
+  );
+
   originalConsoleLog('\n===============================================================');
   originalConsoleLog(` ALL SECURITY TESTS PASSED: ${passedTests} / ${totalTests} (100%)`);
   originalConsoleLog('===============================================================\n');

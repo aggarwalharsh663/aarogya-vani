@@ -38,7 +38,10 @@ app.use(
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:'],
         connectSrc: ["'self'"],
-        fontSrc: ["'self'"]
+        fontSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"]
       }
     },
     crossOriginEmbedderPolicy: false
@@ -56,7 +59,8 @@ const allowedOrigin = process.env.CORS_ORIGIN || 'http://localhost:3000';
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || origin === allowedOrigin || origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:')) {
+      const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+      if (!origin || origin === allowedOrigin || isLocal) {
         callback(null, true);
       } else {
         callback(new Error('Blocked by CORS policy'));
