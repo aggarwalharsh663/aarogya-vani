@@ -1,0 +1,48 @@
+name: Docker Compose Zero-Config Check
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  docker-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify no .env file is required and build/start stack
+        run: docker compose up --build -d
+
+      - name: Wait for /api/health to return 200 with store "postgres"
+        run: |
+          for i in $(seq 1 30); do
+            STATUS=$(curl -s -o /tmp/health.json -w "%{http_code}" http://127.0.0.1:3000/api/health || true)
+            if [ "$STATUS" = "200" ]; then
+              cat /tmp/health.json
+              STORE=$(node -e "const d = JSON.parse(require('fs').readFileSync('/tmp/health.json', 'utf8')); console.log(d.store || '');")
+              if [ "$STORE" = "postgres" ]; then
+                echo "Health check passed with store=postgres"
+                exit 0
+              fi
+            fi
+            echo "Attempt $i: HTTP=$STATUS, waiting..."
+            sleep 2
+          done
+          echo "ERROR: /api/health did not return 200 with store=postgres in time"
+          cat /tmp/health.json || true
+          exit 1
+
+      - name: Print app logs on failure
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs app
+          docker compose logs postgres
+
+      - name: Tear down containers and volumes
+        if: always()
+        run: docker compose down -v

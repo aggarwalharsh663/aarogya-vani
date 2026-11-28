@@ -100,3 +100,19 @@ DOC_TOKEN=$(curl -s -X POST http://localhost:3000/api/auth/login -H "Content-Typ
 curl -s http://localhost:3000/api/doctor/summaries/$SESSION_ID -H "Authorization: Bearer $DOC_TOKEN"
 ```
 Expected result: `GET /api/doctor/summaries/$SESSION_ID` returns HTTP `200` with the decrypted `chiefComplaint` matching the pre-`down` intake, and `GET /api/health` reports `"store":"postgres"`.
+
+---
+
+## Running Backend Security Tests Against Real Docker Postgres (`npm run test:pg`)
+
+Because `docker-compose.yml` does **not** publish PostgreSQL on a host port (`5432` stays internal to the `aarogya-vani_default` Docker network), run `npm run test:pg` inside a temporary Node container attached to that network:
+
+```bash
+docker compose up -d
+docker run --rm --network aarogya-vani_default \
+  -v "${PWD}:/workspace" -w /workspace/backend \
+  -e DB_HOST=postgres \
+  aarogya-vani-app npm run test:pg
+```
+
+`npm run test:pg` enforces `ALLOW_MEMORY_DB=false` and asserts `getActiveStore() === 'postgres'`, failing immediately if Postgres is unreachable.

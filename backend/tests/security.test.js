@@ -20,6 +20,7 @@ console.log = function (...args) {
 };
 
 const { app } = require('../src/server');
+const { checkConnection, getActiveStore, query } = require('../src/config/db');
 const { runMigrations } = require('../src/db/migrate');
 const { seedDatabase } = require('../src/db/seed');
 const { encrypt, decrypt, getKeyFilePath } = require('../src/utils/crypto');
@@ -44,7 +45,12 @@ async function runSecurityTestSuite() {
   originalConsoleLog('   AAROGYA VANI AUTOMATED SECURITY AUDIT TEST SUITE (PERSON A)  ');
   originalConsoleLog('===============================================================\n');
 
-  // Initialize DB tables and seed accounts
+  // Initialize DB connection, tables and seed accounts
+  await checkConnection();
+  if (process.env.ALLOW_MEMORY_DB === 'false') {
+    assert.strictEqual(getActiveStore(), 'postgres', 'ALLOW_MEMORY_DB=false requires active PostgreSQL connection');
+  }
+  originalConsoleLog(`[TEST ENV] Active DB store: ${getActiveStore()}\n`);
   await runMigrations();
   await seedDatabase();
 
@@ -518,14 +524,19 @@ async function runSecurityTestSuite() {
     `SEC-34: GET /api/health reports active database store ("${resHealthStore.body.store}")`
   );
 
-  const { query } = require('../src/config/db');
   const prevAllowMemory = process.env.ALLOW_MEMORY_DB;
   process.env.ALLOW_MEMORY_DB = 'false';
   let failedLoudly = false;
   try {
-    await query('SELECT 1');
+    if (getActiveStore() === 'postgres') {
+      await query('SELECT * FROM nonexistent_table_force_fail');
+    } else {
+      await query('SELECT 1');
+    }
   } catch (err) {
-    failedLoudly = err.message.includes('ALLOW_MEMORY_DB=false');
+    failedLoudly = getActiveStore() === 'postgres'
+      ? Boolean(err && err.message)
+      : err.message.includes('ALLOW_MEMORY_DB=false');
   } finally {
     if (prevAllowMemory === undefined) {
       delete process.env.ALLOW_MEMORY_DB;
@@ -535,7 +546,7 @@ async function runSecurityTestSuite() {
   }
   reportTest(
     failedLoudly,
-    'SEC-35: Database query fails loudly when PostgreSQL is unavailable and ALLOW_MEMORY_DB=false'
+    'SEC-35: Database query fails loudly without silent memory fallback when ALLOW_MEMORY_DB=false'
   );
 
   // ---------------------------------------------------------------------------

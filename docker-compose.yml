@@ -7,8 +7,6 @@ services:
       POSTGRES_DB: ${DB_NAME:-aarogya_vani}
       POSTGRES_USER: ${DB_USER:-aarogya_user}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-aarogya_password}
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
