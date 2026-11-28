@@ -1,0 +1,97 @@
+const express = require('express');
+const { query } = require('../config/db');
+const { verifyToken, requireRole } = require('../middleware/auth');
+const { decrypt } = require('../utils/crypto');
+
+const router = express.Router();
+
+/**
+ * GET /api/doctor/summaries
+ * Lists all patient summaries for doctor review, ordered by urgent flag first
+ */
+router.get('/summaries', verifyToken, requireRole(['doctor', 'admin']), async (req, res) => {
+  try {
+    const result = await query(
+      `SELECT s.id as summary_id, s.session_id, s.token_number, s.is_urgent, s.is_confirmed,
+              s.encrypted_chief_complaint, s.encrypted_duration, s.encrypted_severity,
+              s.encrypted_location, s.encrypted_associated_symptoms, s.encrypted_medicines,
+              s.encrypted_history, s.created_at,
+              ses.language as intake_language, ses.status as session_status
+       FROM summaries s
+       JOIN sessions ses ON s.session_id = ses.id
+       ORDER BY s.is_urgent DESC, s.created_at DESC;`
+    );
+
+    const decryptedSummaries = result.rows.map(row => ({
+      summaryId: row.summary_id,
+      sessionId: row.session_id,
+      tokenNumber: row.token_number,
+      isUrgent: row.is_urgent,
+      isConfirmed: row.is_confirmed,
+      intakeLanguage: row.intake_language,
+      chiefComplaint: decrypt(row.encrypted_chief_complaint),
+      duration: decrypt(row.encrypted_duration),
+      severity: decrypt(row.encrypted_severity),
+      location: decrypt(row.encrypted_location),
+      associatedSymptoms: decrypt(row.encrypted_associated_symptoms),
+      medicinesTaken: decrypt(row.encrypted_medicines),
+      history: decrypt(row.encrypted_history),
+      createdAt: row.created_at,
+      clinicalNotice: 'PRE-CONSULTATION INTAKE RECORD ONLY - NOT A MEDICAL DIAGNOSIS OR PRESCRIPTION'
+    }));
+
+    return res.status(200).json(decryptedSummaries);
+  } catch (err) {
+    console.error('[DOCTOR ERROR] Failed to fetch doctor summaries:', err.message);
+    return res.status(500).json({ error: 'Failed to retrieve patient summaries' });
+  }
+});
+
+/**
+ * GET /api/doctor/summaries/:id
+ * Retrieves full clinical intake details for a specific summary or session
+ */
+router.get('/summaries/:id', verifyToken, requireRole(['doctor', 'admin']), async (req, res) => {
+  const targetId = req.params.id;
+
+  try {
+    const result = await query(
+      `SELECT s.*, ses.language as intake_language, ses.status as session_status
+       FROM summaries s
+       JOIN sessions ses ON s.session_id = ses.id
+       WHERE s.id = $1 OR s.session_id = $1 OR s.token_number = $1
+       LIMIT 1;`,
+      [targetId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Summary record not found' });
+    }
+
+    const row = result.rows[0];
+    const summary = {
+      summaryId: row.id,
+      sessionId: row.session_id,
+      tokenNumber: row.token_number,
+      isUrgent: row.is_urgent,
+      isConfirmed: row.is_confirmed,
+      intakeLanguage: row.intake_language,
+      chiefComplaint: decrypt(row.encrypted_chief_complaint),
+      duration: decrypt(row.encrypted_duration),
+      severity: decrypt(row.encrypted_severity),
+      location: decrypt(row.encrypted_location),
+      associatedSymptoms: decrypt(row.encrypted_associated_symptoms),
+      medicinesTaken: decrypt(row.encrypted_medicines),
+      history: decrypt(row.encrypted_history),
+      createdAt: row.created_at,
+      clinicalNotice: 'PRE-CONSULTATION INTAKE RECORD ONLY - NOT A MEDICAL DIAGNOSIS OR PRESCRIPTION'
+    };
+
+    return res.status(200).json({ summary });
+  } catch (err) {
+    console.error('[DOCTOR ERROR] Failed to fetch summary by ID:', err.message);
+    return res.status(500).json({ error: 'Failed to retrieve patient summary' });
+  }
+});
+
+module.exports = router;

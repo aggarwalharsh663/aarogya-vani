@@ -40,6 +40,7 @@ services:
       DB_USER: ${DB_USER:-aarogya_user}
       DB_PASSWORD: ${DB_PASSWORD:-aarogya_password}
       JWT_SECRET: ${JWT_SECRET:-ephemeral_dev_secret_change_in_production}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       SPEECH_TO_TEXT_API_KEY: ${SPEECH_TO_TEXT_API_KEY:-}
       TEXT_TO_SPEECH_API_KEY: ${TEXT_TO_SPEECH_API_KEY:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
