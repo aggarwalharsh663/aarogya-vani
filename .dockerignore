@@ -1,0 +1,12 @@
+# Exclude secrets, local keys, dependencies, and local data from Docker build context
+*.key
+.env
+.env.*
+node_modules
+**/node_modules
+postgres_data
+*.log
+.git
+.gitignore
+frontend/dist
+coverage

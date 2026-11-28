@@ -509,6 +509,57 @@ async function runSecurityTestSuite() {
     'SEC-33: Untrusted third-party origins are blocked from Access-Control-Allow-Origin'
   );
 
+  // ---------------------------------------------------------------------------
+  // 19. Health Store Reporting & Strict ALLOW_MEMORY_DB=false Enforcement
+  // ---------------------------------------------------------------------------
+  const resHealthStore = await request(app).get('/api/health');
+  reportTest(
+    resHealthStore.status === 200 && (resHealthStore.body.store === 'memory' || resHealthStore.body.store === 'postgres'),
+    `SEC-34: GET /api/health reports active database store ("${resHealthStore.body.store}")`
+  );
+
+  const { query } = require('../src/config/db');
+  const prevAllowMemory = process.env.ALLOW_MEMORY_DB;
+  process.env.ALLOW_MEMORY_DB = 'false';
+  let failedLoudly = false;
+  try {
+    await query('SELECT 1');
+  } catch (err) {
+    failedLoudly = err.message.includes('ALLOW_MEMORY_DB=false');
+  } finally {
+    if (prevAllowMemory === undefined) {
+      delete process.env.ALLOW_MEMORY_DB;
+    } else {
+      process.env.ALLOW_MEMORY_DB = prevAllowMemory;
+    }
+  }
+  reportTest(
+    failedLoudly,
+    'SEC-35: Database query fails loudly when PostgreSQL is unavailable and ALLOW_MEMORY_DB=false'
+  );
+
+  // ---------------------------------------------------------------------------
+  // 20. Looser Per-IP Login Cap (100 attempts per 15 min across all emails)
+  // ---------------------------------------------------------------------------
+  const ipFloodAddr = '198.51.100.77';
+  let ipCapHitAt101 = false;
+  for (let i = 1; i <= 101; i++) {
+    const res = await request(app)
+      .post('/api/auth/login')
+      .set('X-Forwarded-For', ipFloodAddr)
+      .send({ email: `flood_user_${i}@aarogya.in`, password: 'WrongPassword!' });
+    if (i <= 100 && res.status === 429) {
+      break; // Should not trigger before 101st attempt
+    }
+    if (i === 101 && res.status === 429) {
+      ipCapHitAt101 = true;
+    }
+  }
+  reportTest(
+    ipCapHitAt101,
+    'SEC-36: Looser per-IP login cap blocks 101st login attempt from same IP across distinct emails with 429'
+  );
+
   originalConsoleLog('\n===============================================================');
   originalConsoleLog(` ALL SECURITY TESTS PASSED: ${passedTests} / ${totalTests} (100%)`);
   originalConsoleLog('===============================================================\n');

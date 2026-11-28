@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { query } = require('../config/db');
 const { verifyToken } = require('../middleware/auth');
-const { authLimiter } = require('../middleware/rateLimiter');
+const { authIpLimiter, authLimiter } = require('../middleware/rateLimiter');
 const { validateLoginBody } = require('../middleware/validators');
 
 const router = express.Router();
@@ -12,7 +12,7 @@ const router = express.Router();
  * POST /api/auth/login
  * Authenticates nurse, doctor, or admin with bcrypt password verification
  */
-router.post('/login', authLimiter, validateLoginBody, async (req, res) => {
+router.post('/login', authIpLimiter, authLimiter, validateLoginBody, async (req, res) => {
   const { email, password } = req.body;
 
   try {

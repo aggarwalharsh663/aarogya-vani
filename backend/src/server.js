@@ -34,11 +34,12 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'", "'unsafe-inline'"],
+        scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:'],
-        connectSrc: ["'self'"],
-        fontSrc: ["'self'"],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        connectSrc: ["'self'", 'data:', 'blob:'],
+        fontSrc: ["'self'", 'data:'],
+        workerSrc: ["'self'", 'blob:'],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"]
@@ -177,14 +178,21 @@ async function startServer() {
   try {
     const isConnected = await checkConnection();
     if (isConnected) {
-      console.log('[DB] Successfully connected to PostgreSQL.');
+      console.log('[DB] Successfully connected to PostgreSQL (activeStore: postgres).');
+    } else if (process.env.ALLOW_MEMORY_DB === 'false') {
+      console.error('[DB FATAL] PostgreSQL connection failed and ALLOW_MEMORY_DB=false. Failing loudly and exiting.');
+      process.exit(1);
     } else {
-      console.log('[DB] PostgreSQL instance not detected; activating embedded fallback transactional store for zero-config startup.');
+      console.warn('[DB WARNING] PostgreSQL instance not detected — activating in-memory fallback store (data is ephemeral). Set ALLOW_MEMORY_DB=false in production.');
     }
 
     await runMigrations();
     await seedDatabase();
   } catch (err) {
+    if (process.env.ALLOW_MEMORY_DB === 'false') {
+      console.error('[DB FATAL] Database startup failure with ALLOW_MEMORY_DB=false:', err.message);
+      process.exit(1);
+    }
     console.warn('[STARTUP WARNING] Migration/Seed notice:', err.message);
   }
 

@@ -1,6 +1,22 @@
 const rateLimit = require('express-rate-limit');
 
 /**
+ * Looser Per-IP Login Cap:
+ * Caps total login attempts from any single IP (100 per 15 minutes) across all usernames
+ * to mitigate credential-stuffing / enumeration while allowing shared clinic IPs.
+ */
+const authIpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 100, // 100 attempts per IP window
+  validate: false,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Too many login requests from this IP address. Please try again after 15 minutes.'
+  }
+});
+
+/**
  * Rate Limiter for Authentication:
  * Keyed by username (email) PLUS IP address.
  * Ensures that multiple nurses sharing the same health centre public IP / cellular gateway
@@ -53,6 +69,7 @@ const speechLimiter = rateLimit({
 });
 
 module.exports = {
+  authIpLimiter,
   authLimiter,
   sessionLimiter,
   speechLimiter

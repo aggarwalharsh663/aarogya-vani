@@ -37,6 +37,9 @@ COPY backend/ ./backend/
 WORKDIR /app/backend
 RUN npm install --omit=dev --no-audit --no-fund
 
+# Persistent directory for encryption key volume mount
+RUN mkdir -p /app/data/keys && chown -R node:node /app/data/keys
+
 # Security: Non-root user execution
 USER node
 

@@ -46,8 +46,13 @@ async function query(text, params = []) {
     try {
       return await pool.query(text, params);
     } catch (err) {
+      if (process.env.ALLOW_MEMORY_DB === 'false') {
+        throw err;
+      }
       console.warn('[DB] PostgreSQL query failed, attempting recovery or fallback:', err.message);
     }
+  } else if (process.env.ALLOW_MEMORY_DB === 'false') {
+    throw new Error('PostgreSQL database is unavailable and ALLOW_MEMORY_DB=false');
   }
 
   const normalized = text.trim();
@@ -282,5 +287,6 @@ module.exports = {
   pool,
   query,
   checkConnection,
-  getIsConnected: () => isPgConnected
+  getIsConnected: () => isPgConnected,
+  getActiveStore: () => (isPgConnected ? 'postgres' : 'memory')
 };

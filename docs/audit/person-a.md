@@ -42,12 +42,16 @@
 | **SEC-31** | `backend/src/routes/speech.js` | **Low** | Empty or malformed audio upload body | Enforces presence of audio file in upload payload with 400 | `backend/tests/security.test.js` - `SEC-31: STT request without audio file is rejected with HTTP 400` |
 | **SEC-32** | `backend/src/routes/speech.js` | **Low** | Unconfigured cloud speech keys crash | Returns HTTP 501 `{"error":"key not set"}` without server error | `backend/tests/security.test.js` - `SEC-32: Unconfigured STT provider returns HTTP 501 {"error":"key not set"}` |
 | **SEC-33** | `backend/src/server.js` | **High** | Cross-Origin Resource Sharing (CORS) spoofing | Exact regex origin check restricts access to local and configured host | `backend/tests/security.test.js` - `SEC-33: Untrusted third-party origins are blocked from Access-Control-Allow-Origin` |
-| **SEC-34** | `docs/deployment.md` | **High** | Production TLS / HTTPS termination | In production, TLS termination must be offloaded by a fronting reverse proxy (Nginx, Caddy, or Cloud Load Balancer) | Documented architecture (see `docs/deployment.md#tls-termination-architecture`) |
+| **SEC-34** | `backend/src/routes/health.js` | **Low** | Silent fallback hiding broken DB | `/api/health` explicitly reports active store (`"postgres"` or `"memory"`) | `backend/tests/security.test.js` - `SEC-34: GET /api/health reports active database store ("memory")` |
+| **SEC-35** | `backend/src/config/db.js` | **High** | Ephemeral memory DB in production | `ALLOW_MEMORY_DB=false` causes DB failures to throw loudly instead of silent fallback | `backend/tests/security.test.js` - `SEC-35: Database query fails loudly when PostgreSQL is unavailable and ALLOW_MEMORY_DB=false` |
+| **SEC-36** | `backend/src/middleware/rateLimiter.js` | **Medium** | Distributed credential stuffing from single IP | Looser per-IP cap (100 req / 15 min) complements the 10 req / 15 min IP+email limiter | `backend/tests/security.test.js` - `SEC-36: Looser per-IP login cap blocks 101st login attempt from same IP across distinct emails with 429` |
+| **SEC-37** | `docs/deployment.md` | **High** | Production TLS / HTTPS termination | In production, TLS termination must be offloaded by a fronting reverse proxy (Nginx, Caddy, or Cloud Load Balancer) | **Manual Check (Infrastructure)** — documented in `docs/deployment.md#tls-termination-architecture` |
 
 ---
 
 ### Verification Summary
 - **Test Suite File**: `backend/tests/security.test.js`
 - **Static Code Analysis**: `backend/scripts/check-sql-injection.js`
-- **Test Suite Execution**: `33 / 33 Passed (100%)`
+- **Automated Test Execution**: `36 / 36 Passed (100%)` (`SEC-01` through `SEC-36`)
+- **Manual Infrastructure Check**: `1` (`SEC-37`: Production TLS termination at external reverse proxy)
 - **Dependency Audit Status**: `0 vulnerabilities across all workspaces (backend, frontend, voice-core)`

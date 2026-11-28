@@ -35,6 +35,7 @@ services:
       NODE_ENV: production
       PORT: 3000
       DEMO_MODE: ${DEMO_MODE:-true}
+      ALLOW_MEMORY_DB: ${ALLOW_MEMORY_DB:-false}
       DB_HOST: postgres
       DB_PORT: 5432
       DB_NAME: ${DB_NAME:-aarogya_vani}
@@ -42,9 +43,12 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-aarogya_password}
       JWT_SECRET: ${JWT_SECRET:-ephemeral_dev_secret_change_in_production}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      ENCRYPTION_KEY_PATH: /app/data/keys/.encryption.key
       SPEECH_TO_TEXT_API_KEY: ${SPEECH_TO_TEXT_API_KEY:-}
       TEXT_TO_SPEECH_API_KEY: ${TEXT_TO_SPEECH_API_KEY:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+    volumes:
+      - app_keys:/app/data/keys
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
       interval: 10s
@@ -54,3 +58,4 @@ services:
 
 volumes:
   postgres_data:
+  app_keys:

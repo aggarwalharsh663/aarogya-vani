@@ -7,7 +7,9 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12; // 96 bits for GCM
 const TAG_LENGTH = 16; // 128 bits auth tag
 
-const KEY_FILE_PATH = path.resolve(__dirname, '../../.encryption.key');
+const KEY_FILE_PATH = process.env.ENCRYPTION_KEY_PATH
+  ? path.resolve(process.env.ENCRYPTION_KEY_PATH)
+  : path.resolve(__dirname, '../../.encryption.key');
 
 let encryptionKey;
 let keySource = 'env';
