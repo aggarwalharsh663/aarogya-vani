@@ -192,7 +192,7 @@ async function query(text, params = []) {
   }
 
   // Summaries
-  if (normalized.includes('FROM summaries') && (normalized.includes('WHERE s.id = $1') || normalized.includes('WHERE session_id = $1') || normalized.includes('WHERE id = $1'))) {
+  if (normalized.includes('FROM summaries') && (normalized.includes('WHERE s.id = $1') || normalized.includes('WHERE s.id::text = $1') || normalized.includes('WHERE session_id = $1') || normalized.includes('WHERE id = $1'))) {
     const target = params[0];
     const found = inMemoryStore.summaries.find(sm => sm.id === target || sm.session_id === target || sm.token_number === target);
     if (found) {

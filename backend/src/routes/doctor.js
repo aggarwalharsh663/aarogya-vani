@@ -71,7 +71,7 @@ router.get('/summaries/:id', verifyToken, requireRole(['doctor', 'admin']), asyn
       `SELECT s.*, ses.language as intake_language, ses.status as session_status
        FROM summaries s
        JOIN sessions ses ON s.session_id = ses.id
-       WHERE s.id = $1 OR s.session_id = $1 OR s.token_number = $1
+       WHERE s.id::text = $1 OR s.session_id::text = $1 OR s.token_number = $1
        LIMIT 1;`,
       [targetId]
     );
