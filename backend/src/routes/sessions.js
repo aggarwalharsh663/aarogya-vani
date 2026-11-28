@@ -9,25 +9,34 @@ const {
   validateConfirmBody
 } = require('../middleware/validators');
 const { encrypt, decrypt } = require('../utils/crypto');
-
-// Import pure shared voice-core logic
-let voiceCore;
-try {
-  voiceCore = require('../../../voice-core/src');
-} catch (e) {
-  voiceCore = require('../../../voice-core');
-}
+const voiceCore = require('../utils/voiceCoreAdapter');
 
 const router = express.Router();
 
-let tokenCounter = 101;
+/**
+ * Generates sequential clinical token numbers (e.g. A-101, A-102, ...)
+ */
+async function generateNextToken() {
+  try {
+    const lastSessionRes = await query(`SELECT token_number FROM sessions ORDER BY created_at DESC LIMIT 1;`);
+    const lastToken = lastSessionRes.rows[0]?.token_number;
+    if (lastToken && lastToken.startsWith('A-')) {
+      const num = parseInt(lastToken.substring(2), 10);
+      if (!isNaN(num)) {
+        return `A-${num + 1}`;
+      }
+    }
+  } catch (err) {
+    console.warn('[TOKEN] Querying last token failed, using default sequence start:', err.message);
+  }
+  return 'A-101';
+}
 
 /**
  * Normalizes native Devanagari/Tamil text into dual representation for red flag check
  */
 function normalizeTranscriptForRedFlags(text) {
   let normalized = text || '';
-  // Map common native script emergency indicators so pure rule engine detects both scripts
   if (/सीने|छाती/.test(normalized) && /दर्द|पीड़ा|जलन/.test(normalized)) {
     normalized += ' seene me dard chest pain';
   }
@@ -53,7 +62,7 @@ function normalizeTranscriptForRedFlags(text) {
 router.post('/', verifyToken, requireRole(['nurse', 'admin']), validateSessionCreate, async (req, res) => {
   const { language } = req.body;
   const nurseId = req.user.id;
-  const tokenNumber = `A-${tokenCounter++}`;
+  const tokenNumber = await generateNextToken();
 
   try {
     const result = await query(
@@ -144,8 +153,8 @@ router.post('/:id/turn', verifyToken, checkSessionAccess, sessionLimiter, valida
       [sessionId, turnIndex, `q_${turnIndex}`, `Intake Question ${turnIndex}`, encryptedSpeech, confidence, isUrgent, redFlag ? redFlag.id : null]
     );
 
-    // 5. Compute next question or emergency alert
-    const turnResult = voiceCore.processTurn({
+    // 5. Compute next question or emergency alert using agreed adapter function
+    const turnResult = voiceCore.nextQuestion({
       language,
       currentQuestionIndex: turnIndex - 1,
       extractedState: { chiefComplaint: text },
@@ -200,6 +209,7 @@ router.post('/:id/summary', verifyToken, checkSessionAccess, async (req, res) =>
       redFlags: session.is_urgent ? [{ id: 'EMERGENCY_RED_FLAG', description: 'Urgent red flag flagged during voice intake' }] : []
     };
 
+    // Use agreed buildSummary function
     const summaryData = voiceCore.buildSummary({
       language,
       extractedState,

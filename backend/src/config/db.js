@@ -89,15 +89,21 @@ async function query(text, params = []) {
   }
 
   // Sessions
+  if (normalized.includes('SELECT token_number FROM sessions')) {
+    const last = inMemoryStore.sessions.length > 0 ? inMemoryStore.sessions[inMemoryStore.sessions.length - 1] : null;
+    return { rows: last ? [{ token_number: last.token_number }] : [], rowCount: last ? 1 : 0 };
+  }
+
   if (normalized.includes('INSERT INTO sessions')) {
     const id = `ses-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const nurseId = params.length === 3 ? params[2] : params[4];
     const session = {
       id,
       token_number: params[0],
       language: params[1] || 'hi',
-      status: params[2] || 'active',
-      is_urgent: params[3] === true,
-      nurse_id: params[4],
+      status: 'active',
+      is_urgent: false,
+      nurse_id: nurseId,
       created_at: new Date(),
       updated_at: new Date()
     };
@@ -181,6 +187,23 @@ async function query(text, params = []) {
   }
 
   // Summaries
+  if (normalized.includes('FROM summaries') && (normalized.includes('WHERE s.id = $1') || normalized.includes('WHERE session_id = $1') || normalized.includes('WHERE id = $1'))) {
+    const target = params[0];
+    const found = inMemoryStore.summaries.find(sm => sm.id === target || sm.session_id === target || sm.token_number === target);
+    if (found) {
+      const matchSession = inMemoryStore.sessions.find(ses => ses.id === found.session_id);
+      return {
+        rows: [{
+          ...found,
+          intake_language: matchSession ? matchSession.language : 'hi',
+          session_status: matchSession ? matchSession.status : 'active'
+        }],
+        rowCount: 1
+      };
+    }
+    return { rows: [], rowCount: 0 };
+  }
+
   if (normalized.includes('UPDATE summaries SET is_confirmed = TRUE WHERE session_id = $1')) {
     const summary = inMemoryStore.summaries.find(sm => sm.session_id === params[0]);
     if (summary) {
@@ -188,16 +211,6 @@ async function query(text, params = []) {
       return { rows: [summary], rowCount: 1 };
     }
     return { rows: [], rowCount: 0 };
-  }
-
-  if (normalized.includes('FROM summaries WHERE session_id = $1')) {
-    const found = inMemoryStore.summaries.find(sm => sm.session_id === params[0]);
-    return { rows: found ? [found] : [], rowCount: found ? 1 : 0 };
-  }
-
-  if (normalized.includes('FROM summaries WHERE id = $1')) {
-    const found = inMemoryStore.summaries.find(sm => sm.id === params[0]);
-    return { rows: found ? [found] : [], rowCount: found ? 1 : 0 };
   }
 
   if (normalized.includes('SELECT COUNT(*) as count FROM summaries')) {

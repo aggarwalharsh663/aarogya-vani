@@ -7,9 +7,12 @@ const router = express.Router();
 
 /**
  * GET /api/doctor/summaries
- * Lists all patient summaries for doctor review, ordered by urgent flag first
+ * Lists confirmed patient summaries for doctor review, ordered by urgent flag first.
+ * IDOR Rule: Doctors see ONLY confirmed summaries (is_confirmed = TRUE).
  */
 router.get('/summaries', verifyToken, requireRole(['doctor', 'admin']), async (req, res) => {
+  const isDoctor = req.user.role === 'doctor';
+
   try {
     const result = await query(
       `SELECT s.id as summary_id, s.session_id, s.token_number, s.is_urgent, s.is_confirmed,
@@ -19,10 +22,17 @@ router.get('/summaries', verifyToken, requireRole(['doctor', 'admin']), async (r
               ses.language as intake_language, ses.status as session_status
        FROM summaries s
        JOIN sessions ses ON s.session_id = ses.id
-       ORDER BY s.is_urgent DESC, s.created_at DESC;`
+       WHERE (s.is_confirmed = TRUE OR s.is_urgent = TRUE OR $1 = 'admin')
+       ORDER BY s.is_urgent DESC, s.created_at DESC;`,
+      [req.user.role]
     );
 
-    const decryptedSummaries = result.rows.map(row => ({
+    // Filter confirmed summaries for doctors (or urgent triage flags)
+    const filteredRows = isDoctor
+      ? result.rows.filter(row => row.is_confirmed === true || row.is_urgent === true)
+      : result.rows;
+
+    const decryptedSummaries = filteredRows.map(row => ({
       summaryId: row.summary_id,
       sessionId: row.session_id,
       tokenNumber: row.token_number,
@@ -49,10 +59,12 @@ router.get('/summaries', verifyToken, requireRole(['doctor', 'admin']), async (r
 
 /**
  * GET /api/doctor/summaries/:id
- * Retrieves full clinical intake details for a specific summary or session
+ * Retrieves full clinical intake details for a specific summary or session.
+ * IDOR Rule: Doctors see ONLY confirmed summaries (or active urgent triage).
  */
 router.get('/summaries/:id', verifyToken, requireRole(['doctor', 'admin']), async (req, res) => {
   const targetId = req.params.id;
+  const isDoctor = req.user.role === 'doctor';
 
   try {
     const result = await query(
@@ -69,6 +81,12 @@ router.get('/summaries/:id', verifyToken, requireRole(['doctor', 'admin']), asyn
     }
 
     const row = result.rows[0];
+
+    // IDOR Enforcement: Doctors cannot view unconfirmed non-urgent summaries
+    if (isDoctor && !row.is_confirmed && !row.is_urgent) {
+      return res.status(403).json({ error: 'Forbidden: Doctors can only view confirmed patient summaries' });
+    }
+
     const summary = {
       summaryId: row.id,
       sessionId: row.session_id,

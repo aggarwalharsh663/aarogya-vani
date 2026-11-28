@@ -30,7 +30,7 @@ async function verifyToken(req, res, next) {
 
 /**
  * Role-Based Access Control (RBAC) Middleware
- * @param {string[]} allowedRoles Array of roles (e.g. ['nurse', 'doctor'])
+ * @param {string[]} allowedRoles Array of roles (e.g. ['nurse', 'doctor', 'admin'])
  */
 function requireRole(allowedRoles) {
   return (req, res, next) => {
@@ -46,7 +46,10 @@ function requireRole(allowedRoles) {
 }
 
 /**
- * IDOR Protection Middleware: Verifies session belongs to authenticated nurse or allowed by doctor/admin
+ * IDOR Protection Middleware:
+ *  - Nurses can strictly access ONLY their own sessions.
+ *  - Doctors can access only sessions with confirmed summaries (or urgent flags).
+ *  - Admins retain system maintenance access.
  */
 async function checkSessionAccess(req, res, next) {
   const sessionId = req.params.id;
@@ -61,16 +64,27 @@ async function checkSessionAccess(req, res, next) {
     const session = result.rows[0];
     req.sessionData = session;
 
-    // Doctor and Admin have cross-centre read/audit access
-    if (req.user.role === 'doctor' || req.user.role === 'admin') {
+    // Admin has full audit access
+    if (req.user.role === 'admin') {
       return next();
     }
 
-    // Nurse can access sessions at their centre or created by them
+    // Nurse IDOR check: Nurses may only access sessions created by them
     if (req.user.role === 'nurse') {
-      if (!session.nurse_id || session.nurse_id === req.user.id) {
-        return next();
+      if (!session.nurse_id || session.nurse_id !== req.user.id) {
+        return res.status(403).json({ error: 'Forbidden: Nurses can only access their own sessions' });
       }
+      return next();
+    }
+
+    // Doctor IDOR check: Doctors can only access confirmed summaries or active emergencies
+    if (req.user.role === 'doctor') {
+      const summaryRes = await query('SELECT is_confirmed, is_urgent FROM summaries WHERE session_id = $1', [sessionId]);
+      const summary = summaryRes.rows[0];
+      if (!summary || (!summary.is_confirmed && !session.is_urgent)) {
+        return res.status(403).json({ error: 'Forbidden: Doctors can only view confirmed patient summaries' });
+      }
+      return next();
     }
 
     return res.status(403).json({ error: 'Forbidden: Access denied to this clinical session' });

@@ -53,7 +53,6 @@ const allowedOrigin = process.env.CORS_ORIGIN || 'http://localhost:3000';
 app.use(
   cors({
     origin: (origin, callback) => {
-      // Allow requests with no origin (e.g. mobile apps or curl) or matching allowedOrigin
       if (!origin || origin === allowedOrigin || origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:')) {
         callback(null, true);
       } else {
@@ -74,7 +73,6 @@ app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 app.use((req, res, next) => {
   const timestamp = new Date().toISOString();
   res.on('finish', () => {
-    // Audit rule: Only log HTTP method, path, status, and IP - NEVER body or speech transcripts
     console.log(`[ACCESS] ${timestamp} ${req.method} ${req.originalUrl} ${res.statusCode}`);
   });
   next();
@@ -85,50 +83,14 @@ const healthRouter = require('./routes/health');
 const authRouter = require('./routes/auth');
 const sessionsRouter = require('./routes/sessions');
 const doctorRouter = require('./routes/doctor');
-const { speechLimiter } = require('./middleware/rateLimiter');
+const speechRouter = require('./routes/speech');
 
 app.use('/api', healthRouter);
 app.use('/health', healthRouter); // alias
 app.use('/api/auth', authRouter);
 app.use('/api/sessions', sessionsRouter);
 app.use('/api/doctor', doctorRouter);
-
-// STT & TTS Adapters for paid cloud services
-// Hard requirement: Return 501 {"error":"key not set"} if provider key is not set
-app.post('/api/stt', speechLimiter, (req, res) => {
-  const providerKey = process.env.SPEECH_TO_TEXT_API_KEY;
-  if (!providerKey || providerKey.trim() === '' || providerKey.startsWith('placeholder_')) {
-    return res.status(501).json({
-      error: 'key not set',
-      message: 'Cloud Speech-to-Text provider key is not configured. Web Speech API or offline mode will be used by the browser.'
-    });
-  }
-
-  // Audio size & type validation
-  const contentType = req.headers['content-type'] || '';
-  if (!contentType.includes('multipart/form-data') && !contentType.includes('audio/')) {
-    return res.status(400).json({ error: 'Validation Error: Invalid audio payload content type' });
-  }
-
-  return res.status(200).json({ status: 'configured', transcript: '' });
-});
-
-app.post('/api/tts', speechLimiter, (req, res) => {
-  const providerKey = process.env.TEXT_TO_SPEECH_API_KEY;
-  if (!providerKey || providerKey.trim() === '' || providerKey.startsWith('placeholder_')) {
-    return res.status(501).json({
-      error: 'key not set',
-      message: 'Cloud Text-to-Speech provider key is not configured. Browser speechSynthesis or offline audio will be used.'
-    });
-  }
-
-  const { text, lang } = req.body;
-  if (!text || typeof text !== 'string' || text.length > 1000) {
-    return res.status(400).json({ error: 'Validation Error: Text must be string under 1000 characters' });
-  }
-
-  return res.status(200).json({ status: 'configured', audioUrl: '' });
-});
+app.use('/api', speechRouter); // /api/stt and /api/tts
 
 // Serve frontend build if present, otherwise fallback to frontend public
 const frontendBuildPath = path.resolve(__dirname, '../../frontend/build');
@@ -163,7 +125,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Internal Server Error' });
 });
 
-// Startup sequence: connect DB, auto-migrate, seed, then listen
+// Startup sequence
 async function startServer() {
   try {
     const isConnected = await checkConnection();

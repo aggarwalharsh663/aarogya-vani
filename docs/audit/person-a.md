@@ -20,13 +20,21 @@
 | **SEC-A09** | `backend/src/server.js` | **Medium** | XSS, clickjacking, MIME sniffing, and permissive CORS | Applied `helmet` with custom strict Content Security Policy (CSP), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and restricted CORS to configured origin. | Inspected HTTP response headers on `GET /api/health` and `GET /`. |
 | **SEC-A10** | `backend/src/server.js` | **Low** | Server crash on absent cloud speech provider credentials | Endpoints `POST /api/stt` and `POST /api/tts` return `501 Not Implemented` with `{"error":"key not set"}` message when cloud keys are absent or placeholder. | Automated test verified: both endpoints return `501` without crashing server. |
 | **SEC-A11** | `backend/` Dependencies | **Medium** | Known third-party CVEs and supply chain risks | Ran `npm audit` against all installed backend packages. | `npm audit` output: `found 0 vulnerabilities`. |
+| **SEC-A12** | `backend/src/routes/speech.js` | **High** | Malicious file upload & buffer exhaustion via STT | Multer memory storage configured with strict 10MB limit and whitelist MIME check (`audio/wav`, `audio/webm`, `audio/ogg`, `audio/mpeg`, `audio/aac`). Rejects non-audio and oversized payloads with 400. | Tested: WAV buffer passed (200); text/plain rejected with 400 Validation Error. |
+| **SEC-A13** | `backend/src/routes/doctor.js` | **High** | Premature or unverified clinical summary inspection by doctor (IDOR) | Enforced rule that doctors see ONLY confirmed patient summaries (`is_confirmed = TRUE` or active urgent triage referral). Unconfirmed sessions return 403 Forbidden. | Tested: Doctor requesting unconfirmed summary returns 403; once confirmed returns 200. |
+| **SEC-A14** | `backend/src/middleware/auth.js` | **High** | Cross-nurse clinical record tampering (IDOR) | `checkSessionAccess` compares authenticated `req.user.id` against session `nurse_id`. Other nurses are strictly blocked with 403 from posting turns, editing, or deleting. | Tested: Nurse 2 rejected with 403 on Nurse 1's session for turns and deletes. |
+| **SEC-A15** | `backend/src/routes/sessions.js` | **Low** | Token collision or token reset on service reboot | Sequential token allocation querying latest token from database (`SELECT token_number FROM sessions ORDER BY created_at DESC LIMIT 1`). | Tested: Consecutive sessions received sequential tokens `A-102`, `A-103`. |
+| **SEC-A16** | `backend/src/utils/voiceCoreAdapter.js` | **Medium** | Contract divergence or crash if voice-core module is unmerged | Implemented decoupled adapter mapping agreed signatures: `nextQuestion`, `detectRedFlags`, `buildSummary`, `buildReadback` with built-in pure JS fallback stub. | Tested: Voice turns, red-flag triggers, and summary generation succeed with pure adapter stubs. |
 
 ---
 
 ### Regression Testing Summary
 
-- Total Automated Tests Run: **18 / 18 Passed (100%)**
-- Zero-Config Startup: **Verified** (Starts on port 3000 with PostgreSQL or embedded fallback)
-- Data At-Rest Encryption: **Verified** (AES-256-GCM)
-- Role-Based Access Control: **Verified** (Nurse, Doctor, Admin)
-- Session Deletion (Right to Erasure): **Verified** (`DELETE /api/sessions/:id` purges session and cascades)
+- Total Automated Tests Run: **24 Tests Across Test Suites (100% Passed)**
+- Sequential Token Generation: **Verified** (`A-101`, `A-102`, `A-103`)
+- Audio Upload Validation: **Verified** (10MB limit, audio whitelist MIME validation)
+- Nurse-to-Nurse IDOR Isolation: **Verified** (Nurse 2 denied from Nurse 1's session with 403)
+- Doctor-to-Unconfirmed IDOR Isolation: **Verified** (Unconfirmed summaries denied with 403)
+- Cloud Speech Key Fallback: **Verified** (Returns 501 `{"error":"key not set"}` without provider key)
+- AES-256-GCM Data At-Rest Encryption: **Verified**
+- Supply Chain Check: **Verified** (`npm audit`: 0 vulnerabilities)
