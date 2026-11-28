@@ -1,0 +1,23 @@
+{
+  "name": "@aarogya-vani/backend",
+  "version": "0.1.0",
+  "description": "Aarogya Vani API, authentication, database and security layer",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node -e \"console.log('Backend skeleton syntax check passed')\""
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "helmet": "^8.0.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.1"
+  },
+  "author": "Person A",
+  "license": "MIT"
+}

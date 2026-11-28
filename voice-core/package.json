@@ -1,0 +1,19 @@
+{
+  "name": "@aarogya-vani/voice-core",
+  "version": "0.1.0",
+  "description": "Pure JS question flow, red-flag detection, summary builder and language configs for Aarogya Vani",
+  "main": "src/index.js",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node -e \"const core = require('./src'); console.log('voice-core loaded successfully, supported languages:', Object.keys(core.languages));\""
+  },
+  "keywords": [
+    "voice",
+    "healthcare",
+    "rural-health",
+    "symptom-intake",
+    "triage"
+  ],
+  "author": "Person B",
+  "license": "MIT"
+}

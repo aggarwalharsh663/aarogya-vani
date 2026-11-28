@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aarogya Vani - Voice-First Rural Symptom Intake</title>
+  <style>
+    :root {
+      --primary: #0284c7;
+      --primary-hover: #0369a1;
+      --danger: #dc2626;
+      --success: #16a34a;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 0.85rem 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      text-decoration: none;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 1.15rem;
+      cursor: pointer;
+    }
+    .brand-badge {
+      width: 32px;
+      height: 32px;
+      background: var(--primary);
+      color: #fff;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+    }
+    .nav-tabs {
+      display: flex;
+      gap: 0.4rem;
+    }
+    .nav-btn {
+      padding: 0.45rem 0.85rem;
+      border: 1px solid var(--border);
+      background: var(--card);
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+      color: var(--muted);
+      transition: all 0.15s ease;
+    }
+    .nav-btn.active, .nav-btn:hover {
+      background: #e0f2fe;
+      color: var(--primary);
+      border-color: #bae6fd;
+    }
+    .container {
+      max-width: 680px;
+      margin: 1.5rem auto;
+      padding: 0 1rem;
+    }
+    .card {
+      background: var(--card);
+      border-radius: 16px;
+      padding: 1.5rem;
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+      margin-bottom: 1.25rem;
+    }
+    .card.urgent {
+      border: 3px solid var(--danger);
+      background: #fff5f5;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      border-radius: 12px;
+      border: none;
+      cursor: pointer;
+      width: 100%;
+      padding: 0.85rem 1.5rem;
+      font-size: 1.15rem;
+      transition: all 0.2s ease;
+      text-align: center;
+      min-height: 54px;
+    }
+    .btn-xl { min-height: 68px; font-size: 1.35rem; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary { background: #f1f5f9; color: var(--text); border: 2px solid #cbd5e1; }
+    .btn-secondary:hover { background: #e2e8f0; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-warning { background: #ea580c; color: #fff; }
+    
+    .mic-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin: 2rem 0;
+    }
+    .mic-btn {
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      border: 6px solid var(--primary);
+      background: #f0f9ff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1);
+      transition: all 0.2s ease;
+    }
+    .mic-btn.listening {
+      border-color: var(--danger);
+      background: #fef2f2;
+      animation: pulse 1.5s infinite;
+      box-shadow: 0 0 25px rgba(220, 38, 38, 0.6);
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+    .transcript-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+      min-height: 70px;
+      margin-top: 1rem;
+    }
+    .badge-urgent {
+      background: #fee2e2;
+      color: #991b1b;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.85rem;
+      font-weight: 800;
+    }
+    .lang-grid {
+      display: grid;
+      grid-templateColumns: 1fr 1fr;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    .lang-card {
+      border: 2px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 1.25rem;
+      text-align: center;
+      cursor: pointer;
+      background: #fff;
+      transition: all 0.2s ease;
+    }
+    .lang-card.selected {
+      border: 3px solid var(--primary);
+      background: #f0f9ff;
+    }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <header>
+      <div class="brand" onclick="navigateTo('landing')">
+        <div class="brand-badge">अ</div>
+        <div>Aarogya Vani <span style="font-size: 0.8rem; font-weight: normal; color: var(--muted);">(आरोग्य वाणी)</span></div>
+      </div>
+      <div class="nav-tabs">
+        <button id="tab-landing" class="nav-btn active" onclick="navigateTo('landing')">Landing</button>
+        <button id="tab-nurse" class="nav-btn" onclick="navigateTo('nurse')">Nurse</button>
+        <button id="tab-doctor" class="nav-btn" onclick="navigateTo('doctor')">Doctor</button>
+      </div>
+    </header>
+
+    <main class="container" id="screen-container">
+      <!-- Dynamic Screens Injected Here -->
+    </main>
+  </div>
+
+  <script>
+    // State management
+    const state = {
+      screen: 'landing',
+      language: 'hi',
+      isListening: false,
+      isOfflineSample: false,
+      sampleFlow: 'hindiFever',
+      sampleStep: 0,
+      failureCount: 0,
+      urgentAlerts: [],
+      summaries: [
+        {
+          tokenNumber: 'A-101',
+          chiefComplaint: 'High fever and dry cough',
+          duration: '2 days',
+          severity: '7/10 (Severe)',
+          bodyLocation: 'Throat & full body aches',
+          medicinesTaken: 'Paracetamol 650mg',
+          history: 'Hypertension',
+          isUrgent: false,
+          language: 'Hindi'
+        }
+      ]
+    };
+
+    const SAMPLES = {
+      hindiFever: {
+        steps: [
+          { q: 'नमस्ते। मुझे बताइए कि आपको क्या परेशानी हो रही है?', a: 'मुझे दो दिन से बहुत तेज बुखार और सूखी खांसी आ रही है।' },
+          { q: 'यह तकलीफ कितने दिनों या घंटों से है?', a: 'लगभग दो दिन से लगातार है।' },
+          { q: 'यह दर्द या परेशानी कितनी तेज है? 1 से 10 के बीच बताएं?', a: 'काफी तेज है, करीब 7 नंबर दर्द है।' },
+          { q: 'क्या आपने इसके लिए कोई दवा या गोली ली है?', a: 'एक पैरासिटामोल ली थी पर आराम नहीं मिला।' }
+        ]
+      },
+      tamilEmergency: {
+        steps: [
+          { q: 'வணக்கம். உங்களுக்கு என்ன பிரச்சனை என்று கூறுங்கள்.', a: 'நெஞ்சில் கடுமையான வலி மற்றும் அதிக வியர்வை கொட்டுகிறது (Nenju vali and viyarvai)', isUrgent: true }
+        ]
+      }
+    };
+
+    function checkSpeechSupport() {
+      return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+    }
+
+    function speakText(text, lang = 'hi') {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = lang === 'ta' ? 'ta-IN' : 'hi-IN';
+        u.rate = 0.85;
+        window.speechSynthesis.speak(u);
+      }
+    }
+
+    function navigateTo(screenName) {
+      state.screen = screenName;
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      const activeBtn = document.getElementById('tab-' + (screenName === 'patient' ? 'nurse' : screenName));
+      if (activeBtn) activeBtn.classList.add('active');
+      render();
+    }
+
+    function startPatientIntake(lang, isSample = false, sampleKey = 'hindiFever') {
+      state.language = lang;
+      state.isOfflineSample = isSample;
+      state.sampleFlow = sampleKey;
+      state.sampleStep = 0;
+      navigateTo('patient');
+      const greeting = lang === 'ta'
+        ? 'வணக்கம். உங்களுக்கு என்ன பிரச்சனை என்று கூறுங்கள்.'
+        : 'नमस्ते। मुझे बताइए कि आपको क्या परेशानी हो रही है?';
+      speakText(greeting, lang);
+    }
+
+    function toggleMic() {
+      const btn = document.getElementById('mic-action-btn');
+      const statusText = document.getElementById('mic-status-text');
+      const transcriptEl = document.getElementById('live-transcript');
+
+      if (state.isOfflineSample) {
+        const flow = SAMPLES[state.sampleFlow];
+        if (state.sampleStep < flow.steps.length) {
+          const current = flow.steps[state.sampleStep];
+          state.isListening = true;
+          btn.classList.add('listening');
+          statusText.innerText = 'Listening (सुन रहे हैं)...';
+          transcriptEl.innerText = '...';
+
+          setTimeout(() => {
+            state.isListening = false;
+            btn.classList.remove('listening');
+            statusText.innerText = state.language === 'ta' ? 'பேச தொடவும்' : 'बोलने के लिए दबाएं';
+            transcriptEl.innerText = current.a;
+
+            if (current.isUrgent) {
+              const alertMsg = state.language === 'ta'
+                ? 'தயவுசெய்து உடனடியாக செவிலியரிடம் (Nurse) தெரிவியுங்கள்.'
+                : 'कृपया तुरंत नर्स को बताएं। यह आपातकालीन लक्षण हो सकता है।';
+              speakText(alertMsg, state.language);
+              state.urgentAlerts.unshift({ tokenNumber: 'A-102', reason: current.a });
+              alert('EMERGENCY RED FLAG DETECTED: ' + alertMsg);
+              navigateTo('nurse');
+              return;
+            }
+
+            state.sampleStep++;
+            if (state.sampleStep < flow.steps.length) {
+              const nextQ = flow.steps[state.sampleStep].q;
+              document.getElementById('question-heading').innerText = nextQ;
+              speakText(nextQ, state.language);
+            } else {
+              document.getElementById('voice-flow-card').innerHTML = `
+                <h3 style="margin-bottom: 1rem; color: #1e293b;">Confirm Details (पुष्टि करें)</h3>
+                <p style="font-size: 1.15rem; margin-bottom: 1.5rem;">
+                  ${state.language === 'ta' ? 'நீங்கள் கூறிய விவரங்கள் சரியானவையா?' : 'क्या आपकी दी गई जानकारी सही है?'}
+                </p>
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                  <button class="btn btn-success btn-xl" onclick="confirmIntake()">हाँ / ஆம் (YES)</button>
+                  <button class="btn btn-danger btn-xl" onclick="navigateTo('nurse')">नहीं / இல்லை (NO)</button>
+                </div>
+              `;
+            }
+          }, 1400);
+        }
+        return;
+      }
+
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        alert('Web Speech API is not supported in this browser. Please run in Google Chrome or use the offline sample.');
+        return;
+      }
+
+      if (!state.recognition) {
+        state.recognition = new SpeechRecognition();
+        state.recognition.lang = state.language === 'ta' ? 'ta-IN' : 'hi-IN';
+        state.recognition.onresult = (e) => {
+          const text = e.results[0][0].transcript;
+          transcriptEl.innerText = text;
+        };
+        state.recognition.onend = () => {
+          state.isListening = false;
+          btn.classList.remove('listening');
+          statusText.innerText = state.language === 'ta' ? 'பேச தொடவும்' : 'बोलने के लिए दबाएं';
+        };
+      }
+
+      if (!state.isListening) {
+        state.isListening = true;
+        btn.classList.add('listening');
+        statusText.innerText = 'Listening (सुन रहे हैं)...';
+        state.recognition.start();
+      } else {
+        state.isListening = false;
+        btn.classList.remove('listening');
+        statusText.innerText = state.language === 'ta' ? 'பேச தொடவும்' : 'बोलने के लिए दबाएं';
+        state.recognition.stop();
+      }
+    }
+
+    function confirmIntake() {
+      state.summaries.unshift({
+        tokenNumber: 'A-102',
+        chiefComplaint: 'High fever and dry cough',
+        duration: '2 days',
+        severity: '7/10',
+        bodyLocation: 'Throat',
+        medicinesTaken: 'Paracetamol',
+        history: 'None reported',
+        isUrgent: false,
+        language: state.language === 'ta' ? 'Tamil' : 'Hindi'
+      });
+      navigateTo('doctor');
+    }
+
+    function render() {
+      const container = document.getElementById('screen-container');
+      const supported = checkSpeechSupport();
+
+      if (state.screen === 'landing') {
+        container.innerHTML = `
+          <div style="text-align: center; margin-bottom: 2rem;">
+            <div style="display:inline-block; background:#e0f2fe; color:#0369a1; padding:0.4rem 0.9rem; border-radius:9999px; font-weight:700; font-size:0.85rem; margin-bottom:0.75rem;">
+              National Health Mission • Ayushman Arogya Mandir
+            </div>
+            <h1 style="font-size: 2.4rem; color: #0f172a; margin-bottom: 0.25rem;">Aarogya Vani</h1>
+            <p style="font-size: 1.25rem; color: #0284c7; font-weight:600; margin-bottom: 0.5rem;">आरोग्य वाणी • ஆரோக்கிய வாணி</p>
+            <p style="color: var(--muted); font-size: 1.05rem;">Voice-first symptom intake helper for village health centres in India. Intake only, never medical advice.</p>
+          </div>
+
+          ${!supported ? `
+            <div class="card urgent">
+              <h3 style="color: var(--danger); margin-bottom: 0.5rem;">Browser Speech Notice</h3>
+              <p style="font-weight: 600; color: #991b1b; margin-bottom: 0.75rem;">Please open this app in Google Chrome</p>
+              <p style="color: #475569; margin-bottom: 1rem;">Live microphone speech recognition requires Chrome. You can still test full patient intake immediately with our zero-dependency scripted offline demo:</p>
+              <button class="btn btn-warning btn-xl" onclick="startPatientIntake('hi', true, 'hindiFever')">Try a sample patient (Offline Demo)</button>
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <h3 style="margin-bottom: 0.75rem;">Quick Start & Demos</h3>
+            <p style="color: var(--muted); margin-bottom: 1.5rem;">No .env file or cloud API keys required. Uses Web Speech API or fully offline scripted mode.</p>
+            <div style="display:flex; flex-direction:column; gap:0.9rem;">
+              <button class="btn btn-primary btn-xl" onclick="navigateTo('nurse')">Try the demo (Nurse Session)</button>
+              <button class="btn btn-secondary" onclick="startPatientIntake('hi', true, 'hindiFever')">Run Scripted Sample: Fever & Cough (Hindi)</button>
+              <button class="btn btn-danger" onclick="startPatientIntake('ta', true, 'tamilEmergency')">Run Scripted Sample: Chest Pain Red Flag (Tamil)</button>
+            </div>
+          </div>
+          <div style="text-align: center; font-size: 0.85rem; color: var(--muted); margin-top: 1.5rem;">
+            Aarogya Vani v0.1.0 • Express & React • Local Port 3000
+          </div>
+        `;
+      } else if (state.screen === 'nurse') {
+        container.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1.5rem;">
+            <div>
+              <h2>Nurse Station</h2>
+              <span style="color: var(--muted); font-size: 0.9rem;">Aarogya Health Centre • Rampur</span>
+            </div>
+            <button class="btn btn-secondary" style="width:auto;" onclick="navigateTo('doctor')">Doctor Dashboard</button>
+          </div>
+
+          ${state.urgentAlerts.length > 0 ? `
+            <div class="card urgent">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 0.5rem;">
+                <h3 style="color: var(--danger); margin:0;">🚨 URGENT PATIENT ALERT</h3>
+                <span class="badge-urgent">CRITICAL</span>
+              </div>
+              ${state.urgentAlerts.map(a => `
+                <p style="font-size: 1.1rem; color: #991b1b; font-weight:700;">Token #${a.tokenNumber}: Patient reported ${a.reason}</p>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <div class="card">
+            <h3 style="margin-bottom: 0.75rem;">Start New Patient Intake</h3>
+            <p style="color: var(--muted); margin-bottom: 1.25rem;">Select the patient's comfortable language and hand over the phone:</p>
+
+            <div class="lang-grid" style="display:grid; grid-template-columns: 1fr 1fr; gap:1rem; margin-bottom: 1.5rem;">
+              <div id="lang-hi" class="lang-card ${state.language === 'hi' ? 'selected' : ''}" onclick="selectLang('hi')">
+                <div style="font-size: 1.6rem; font-weight:800;">हिन्दी</div>
+                <div style="color: var(--muted);">Hindi</div>
+              </div>
+              <div id="lang-ta" class="lang-card ${state.language === 'ta' ? 'selected' : ''}" onclick="selectLang('ta')">
+                <div style="font-size: 1.6rem; font-weight:800;">தமிழ்</div>
+                <div style="color: var(--muted);">Tamil</div>
+              </div>
+            </div>
+
+            <button class="btn btn-primary btn-xl" onclick="startPatientIntake(state.language, false)">New Patient (मरीज शुरू करें / தொடங்கு)</button>
+          </div>
+        `;
+      } else if (state.screen === 'patient') {
+        const greeting = state.language === 'ta'
+          ? 'வணக்கம். உங்களுக்கு என்ன பிரச்சனை அல்லது உடல் உபாதை என்று கூறுங்கள்.'
+          : 'नमस्ते। मुझे बताइए कि आपको क्या परेशानी हो रही है?';
+
+        container.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1rem;">
+            <span style="font-weight:700; color: var(--primary);">
+              Patient Intake (${state.language === 'ta' ? 'தமிழ்' : 'हिन्दी'})
+            </span>
+            <button onclick="navigateTo('nurse')" style="background:none; border:none; color:var(--muted); text-decoration:underline; cursor:pointer;">
+              Nurse Control
+            </button>
+          </div>
+
+          <div class="card" id="voice-flow-card">
+            <h2 id="question-heading" style="text-align:center; font-size: 1.45rem; margin: 1rem 0 1.5rem 0; line-height: 1.4;">
+              ${greeting}
+            </h2>
+
+            <div class="mic-wrap">
+              <button id="mic-action-btn" class="mic-btn" onclick="toggleMic()">
+                <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                  <line x1="12" x2="12" y1="19" y2="22" />
+                </svg>
+              </button>
+              <span id="mic-status-text" style="margin-top:0.75rem; font-size:1.15rem; font-weight:700;">
+                ${state.language === 'ta' ? 'பேச தொடவும்' : 'बोलने के लिए दबाएं'}
+              </span>
+            </div>
+
+            <div class="transcript-box">
+              <span style="font-size:0.8rem; color:var(--muted); display:block; margin-bottom:0.25rem;">Live Transcript:</span>
+              <span id="live-transcript" style="font-size: 1.15rem; font-weight:500;">...</span>
+            </div>
+          </div>
+        `;
+      } else if (state.screen === 'doctor') {
+        container.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1.5rem;">
+            <div>
+              <h2>Doctor Dashboard</h2>
+              <span style="color: var(--muted); font-size: 0.9rem;">Structured Pre-Consultation Summaries (Intake only, not advice)</span>
+            </div>
+            <button class="btn btn-secondary" style="width:auto;" onclick="navigateTo('nurse')">Nurse Station</button>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:1.25rem;">
+            ${state.summaries.map(s => `
+              <div class="card">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 1rem;">
+                  <h3 style="margin:0;">Token #${s.tokenNumber}</h3>
+                  <span style="font-size:0.85rem; color:var(--muted);">Language: ${s.language}</span>
+                </div>
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:1rem; margin-bottom: 1rem;">
+                  <div>
+                    <span style="font-size:0.85rem; color:var(--muted); display:block;">Chief Complaint:</span>
+                    <strong>${s.chiefComplaint}</strong>
+                  </div>
+                  <div>
+                    <span style="font-size:0.85rem; color:var(--muted); display:block;">Duration & Severity:</span>
+                    <span>${s.duration} • Severity: ${s.severity}</span>
+                  </div>
+                  <div>
+                    <span style="font-size:0.85rem; color:var(--muted); display:block;">Location:</span>
+                    <span>${s.bodyLocation}</span>
+                  </div>
+                  <div>
+                    <span style="font-size:0.85rem; color:var(--muted); display:block;">Medicines Taken:</span>
+                    <span>${s.medicinesTaken}</span>
+                  </div>
+                  <div>
+                    <span style="font-size:0.85rem; color:var(--muted); display:block;">History:</span>
+                    <span>${s.history}</span>
+                  </div>
+                </div>
+                <div style="background:#f1f5f9; padding:0.5rem 0.75rem; border-radius:6px; font-size:0.8rem; color:#475569;">
+                  ⚠️ NOTICE: Pre-consultation voice intake record only. NEVER constitutes medical advice or diagnosis.
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+    }
+
+    function selectLang(lang) {
+      state.language = lang;
+      document.getElementById('lang-hi').classList.toggle('selected', lang === 'hi');
+      document.getElementById('lang-ta').classList.toggle('selected', lang === 'ta');
+    }
+
+    // Initial render
+    render();
+  </script>
+</body>
+</html>

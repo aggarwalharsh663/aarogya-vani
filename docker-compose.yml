@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: aarogya-postgres
+    restart: always
+    environment:
+      POSTGRES_DB: ${DB_NAME:-aarogya_vani}
+      POSTGRES_USER: ${DB_USER:-aarogya_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-aarogya_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-aarogya_user} -d ${DB_NAME:-aarogya_vani}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aarogya-app
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-aarogya_vani}
+      DB_USER: ${DB_USER:-aarogya_user}
+      DB_PASSWORD: ${DB_PASSWORD:-aarogya_password}
+      JWT_SECRET: ${JWT_SECRET:-ephemeral_dev_secret_change_in_production}
+      SPEECH_TO_TEXT_API_KEY: ${SPEECH_TO_TEXT_API_KEY:-}
+      TEXT_TO_SPEECH_API_KEY: ${TEXT_TO_SPEECH_API_KEY:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  postgres_data:
