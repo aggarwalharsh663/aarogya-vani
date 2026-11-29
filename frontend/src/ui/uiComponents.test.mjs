@@ -204,6 +204,42 @@ test('UI-15: Full offline demo flow (Landing -> Try the demo -> New Patient -> S
   assert.ok(doctorHtml.includes('This is intake, not medical advice'));
 });
 
+test('UI-16: All 4 3D fallback triggers (WebGL disabled, prefers-reduced-motion, Lite mode, low deviceMemory) activate CSS mic', () => {
+  const origWindow = globalThis.window;
+  const origNavigator = globalThis.navigator;
+  try {
+    // Base capable environment with WebGL
+    globalThis.window = {
+      matchMedia: () => ({ matches: false }),
+      document: { createElement: () => ({ getContext: () => ({}) }) }
+    };
+    globalThis.navigator = { deviceMemory: 8, hardwareConcurrency: 8 };
+    // Ensure document.createElement exists in Node for shouldUseCssMicFallback
+    globalThis.document = { createElement: () => ({ getContext: () => ({}) }) };
+
+    // 1. Lite mode ON
+    assert.equal(shouldUseCssMicFallback({ liteMode: true }), true);
+
+    // 2. prefers-reduced-motion ON
+    globalThis.window.matchMedia = () => ({ matches: true });
+    assert.equal(shouldUseCssMicFallback({ liteMode: false }), true);
+    globalThis.window.matchMedia = () => ({ matches: false });
+
+    // 3. Low deviceMemory (<= 2)
+    globalThis.navigator = { deviceMemory: 2, hardwareConcurrency: 8 };
+    assert.equal(shouldUseCssMicFallback({ liteMode: false }), true);
+    globalThis.navigator = { deviceMemory: 8, hardwareConcurrency: 8 };
+
+    // 4. WebGL disabled
+    globalThis.document = { createElement: () => ({ getContext: () => null }) };
+    assert.equal(shouldUseCssMicFallback({ liteMode: false }), true);
+  } finally {
+    globalThis.window = origWindow;
+    globalThis.navigator = origNavigator;
+    delete globalThis.document;
+  }
+});
+
 console.log('\n===============================================================');
 console.log(` FRONTEND UI TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

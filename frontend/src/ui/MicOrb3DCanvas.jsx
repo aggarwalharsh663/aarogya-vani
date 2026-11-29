@@ -27,11 +27,17 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
 
     let renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
+      renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'low-power' });
     } catch {
       onContextLost?.();
       return;
     }
+
+    const handleContextLost = (e) => {
+      e.preventDefault();
+      onContextLost?.();
+    };
+    renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
 
     const width = 164;
     const height = 164;
@@ -52,10 +58,10 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
     const ambient = new THREE.AmbientLight(0xf7f3ec, 0.75);
     scene.add(ambient);
 
-    // Single matte clay-like microphone object (capsule head + collar ring + base)
+    // Single matte clay-like microphone object (low-poly for 4x/6x throttled mobile)
     const micGroup = new THREE.Group();
 
-    const headGeo = new THREE.CapsuleGeometry(0.52, 0.62, 12, 24);
+    const headGeo = new THREE.CapsuleGeometry(0.52, 0.62, 6, 12);
     const headMat = new THREE.MeshStandardMaterial({
       color: 0x0f6e6e,
       roughness: 0.88,
@@ -65,7 +71,7 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
     headMesh.position.y = 0.28;
     micGroup.add(headMesh);
 
-    const ringGeo = new THREE.TorusGeometry(0.68, 0.075, 12, 32, Math.PI);
+    const ringGeo = new THREE.TorusGeometry(0.68, 0.075, 8, 20, Math.PI);
     const ringMat = new THREE.MeshStandardMaterial({
       color: 0x57534e,
       roughness: 0.82,
@@ -76,12 +82,12 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
     ringMesh.position.y = 0.16;
     micGroup.add(ringMesh);
 
-    const stemGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.42, 16);
+    const stemGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.42, 10);
     const stemMesh = new THREE.Mesh(stemGeo, ringMat);
     stemMesh.position.y = -0.7;
     micGroup.add(stemMesh);
 
-    const baseGeo = new THREE.CylinderGeometry(0.45, 0.5, 0.14, 24);
+    const baseGeo = new THREE.CylinderGeometry(0.45, 0.5, 0.14, 14);
     const baseMesh = new THREE.Mesh(baseGeo, ringMat);
     baseMesh.position.y = -0.94;
     micGroup.add(baseMesh);
@@ -93,10 +99,16 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
     const COLOR_URGENT = new THREE.Color(0xb91c1c);
 
     let rafId = null;
+    let lastFrameTime = 0;
+    const FRAME_INTERVAL_MS = 33; // ~30 fps cap to keep 4x/6x CPU-throttled phones smooth
     const clock = new THREE.Clock();
 
-    const renderFrame = () => {
+    const renderFrame = (now = 0) => {
       if (document.hidden) return;
+      rafId = requestAnimationFrame(renderFrame);
+      if (now - lastFrameTime < FRAME_INTERVAL_MS) return;
+      lastFrameTime = now;
+
       const t = clock.getElapsedTime();
       const currentStatus = statusRef.current;
 
@@ -131,7 +143,6 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
       }
 
       renderer.render(scene, camera);
-      rafId = requestAnimationFrame(renderFrame);
     };
 
     const handleVisibility = () => {
@@ -149,6 +160,7 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibility);
+      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);
       if (rafId) cancelAnimationFrame(rafId);
       headGeo.dispose();
       headMat.dispose();
