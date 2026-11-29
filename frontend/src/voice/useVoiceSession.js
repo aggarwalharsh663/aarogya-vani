@@ -1,20 +1,16 @@
 /**
  * useVoiceSession(language)
  *
- * Primary voice intake session hook contract for Aarogya Vani.
- * Owned by Person B; consumed by Person C in UI screens.
- * Uses @aarogya-vani/voice-core for pure JS flow, slot extraction, red flags, and summaries,
- * and useSpeech.js as the internal Web Speech API / offline audio helper.
+ * Single primary voice intake hook exposed by Person B for Person C's screens.
+ * Composes useSpeechRecognition, useSpeechSynthesis, OfflineSpeechEngine, and @aarogya-vani/voice-core.
+ * Implements the exact contract in docs/api.md.
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useSpeech } from './useSpeech';
-import {
-  getLanguageConfig,
-  nextQuestion,
-  buildSummary,
-  parseYesNo
-} from '../../../voice-core/src';
+import { useSpeechRecognition } from './useSpeechRecognition';
+import { useSpeechSynthesis } from './useSpeechSynthesis';
+import { OfflineSpeechEngine } from './offlineEngine';
+import { getLanguageConfig, nextQuestion, buildSummary, parseYesNo } from '../../../voice-core/src/voiceCore.mjs';
 
 export function useVoiceSession(language = 'hi') {
   const langConfig = getLanguageConfig(language);
@@ -30,6 +26,7 @@ export function useVoiceSession(language = 'hi') {
   const [summary, setSummary] = useState(null);
   const [readback, setReadback] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [isOffline, setIsOffline] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
   const [nurseAssistMode, setNurseAssistMode] = useState(false);
 
   const questionIndexRef = useRef(0);
@@ -37,13 +34,30 @@ export function useVoiceSession(language = 'hi') {
   const extractedStateRef = useRef({});
   const awaitingCorrectionRef = useRef(false);
   const statusRef = useRef('idle');
+  const offlineEngineRef = useRef(null);
 
   const updateStatus = useCallback((next) => {
     statusRef.current = next;
     setStatus(next);
   }, []);
 
-  const speechHelperRef = useRef(null);
+  const synthesis = useSpeechSynthesis(language);
+  const recognitionRef = useRef(null);
+
+  const listenNext = useCallback(() => {
+    if (isOffline && offlineEngineRef.current) {
+      updateStatus('listening');
+      setTimeout(() => {
+        const step = offlineEngineRef.current.simulateNextResponse();
+        if (step) {
+          processPatientInputRef.current?.(step.response, step.confidence || 0.95);
+        }
+      }, 900);
+      return;
+    }
+    updateStatus('listening');
+    recognitionRef.current?.startListening();
+  }, [isOffline, updateStatus]);
 
   const processPatientInput = useCallback((text, confidence = 1.0) => {
     const cfg = getLanguageConfig(language);
@@ -51,7 +65,7 @@ export function useVoiceSession(language = 'hi') {
     setTranscript(cleanText);
     updateStatus('thinking');
 
-    // Handle confirmation or correction phase
+    // Confirmation / correction phase
     if (statusRef.current === 'confirming' || awaitingCorrectionRef.current) {
       if (awaitingCorrectionRef.current) {
         awaitingCorrectionRef.current = false;
@@ -70,7 +84,7 @@ export function useVoiceSession(language = 'hi') {
           buttons: rebuilt.buttons
         });
         updateStatus('confirming');
-        speechHelperRef.current?.speakText(rebuilt.patientReadback, language);
+        synthesis.speak(rebuilt.patientReadback, language);
         return;
       }
 
@@ -82,23 +96,20 @@ export function useVoiceSession(language = 'hi') {
       if (yn === 'no') {
         awaitingCorrectionRef.current = true;
         updateStatus('speaking');
-        speechHelperRef.current?.speakText(cfg.askCorrection, language, () => {
-          updateStatus('listening');
-          speechHelperRef.current?.startListening();
-        });
+        synthesis.speak(cfg.askCorrection, language, () => listenNext());
         return;
       }
 
-      // Unclear yes/no: rephrase gently
+      // Unclear yes/no -> rephrase and listen again
       updateStatus('speaking');
-      speechHelperRef.current?.speakText(cfg.rephraseYesNo, language, () => {
+      synthesis.speak(cfg.rephraseYesNo, language, () => {
         updateStatus('confirming');
-        speechHelperRef.current?.startListening();
+        recognitionRef.current?.startListening();
       });
       return;
     }
 
-    // Normal intake turn
+    // Normal intake turn via shared voice-core
     const turnResult = nextQuestion({
       language,
       currentQuestionIndex: questionIndexRef.current,
@@ -113,29 +124,18 @@ export function useVoiceSession(language = 'hi') {
     if (turnResult.urgent) {
       setUrgent(true);
       updateStatus('urgent');
-      speechHelperRef.current?.speakText(turnResult.alertText || cfg.urgentAlert, language);
+      synthesis.speak(turnResult.alertText || cfg.urgentAlert, language);
       return;
     }
 
     if (turnResult.lowConfidence) {
-      const count = speechHelperRef.current?.recordFailure('low_confidence') || 1;
-      if (count >= 2) {
-        setNurseAssistMode(true);
-        setErrorMessage(cfg.twoFailuresSwitch);
-        updateStatus('error');
-        speechHelperRef.current?.speakText(cfg.twoFailuresSwitch, language);
-      } else {
-        setErrorMessage(cfg.lowConfidence);
-        updateStatus('speaking');
-        speechHelperRef.current?.speakText(cfg.lowConfidence, language, () => {
-          updateStatus('listening');
-          speechHelperRef.current?.startListening();
-        });
-      }
+      setErrorMessage(cfg.lowConfidence);
+      updateStatus('speaking');
+      synthesis.speak(cfg.lowConfidence, language, () => listenNext());
       return;
     }
 
-    speechHelperRef.current?.resetFailures();
+    recognitionRef.current?.resetFailures();
 
     if (turnResult.completed) {
       const built = buildSummary({
@@ -149,7 +149,7 @@ export function useVoiceSession(language = 'hi') {
         buttons: built.buttons
       });
       updateStatus('confirming');
-      speechHelperRef.current?.speakText(built.patientReadback, language);
+      synthesis.speak(built.patientReadback, language);
       return;
     }
 
@@ -157,32 +157,50 @@ export function useVoiceSession(language = 'hi') {
     askedCountRef.current = turnResult.askedCount || (askedCountRef.current + 1);
     setCurrentQuestion(turnResult.nextQuestion);
     updateStatus('speaking');
-    speechHelperRef.current?.speakText(turnResult.nextQuestion.text, language, () => {
-      updateStatus('listening');
-      speechHelperRef.current?.startListening();
-    });
-  }, [language, updateStatus]);
+    synthesis.speak(turnResult.nextQuestion.text, language, () => listenNext());
+  }, [language, synthesis, updateStatus, listenNext]);
 
-  const speechHelper = useSpeech({
+  const processPatientInputRef = useRef(processPatientInput);
+  useEffect(() => {
+    processPatientInputRef.current = processPatientInput;
+  }, [processPatientInput]);
+
+  const recognition = useSpeechRecognition({
     language,
-    onResult: (text, confidence) => {
-      processPatientInput(text, confidence);
+    onResult: (text, confidence) => processPatientInput(text, confidence),
+    onLowConfidence: (_text, _conf, count, message) => {
+      const cfg = getLanguageConfig(language);
+      if (count >= 2) {
+        setNurseAssistMode(true);
+        setErrorMessage(cfg.twoFailuresSwitch);
+        updateStatus('error');
+        synthesis.speak(cfg.twoFailuresSwitch, language);
+      } else {
+        setErrorMessage(message || cfg.lowConfidence);
+        updateStatus('speaking');
+        synthesis.speak(message || cfg.lowConfidence, language, () => listenNext());
+      }
     },
     onSilenceTimeout: () => {
       const cfg = getLanguageConfig(language);
-      speechHelper.stopListening();
+      recognitionRef.current?.stopListening();
       updateStatus('speaking');
-      speechHelper.speakText(cfg.repromptSilence, language, () => {
-        updateStatus('listening');
-        speechHelper.startListening();
-      });
+      synthesis.speak(cfg.repromptSilence, language, () => listenNext());
     },
-    onError: (err, count) => {
+    onError: (errCode, count, message) => {
       const cfg = getLanguageConfig(language);
-      const isMicDenied = err === 'not-allowed' || err === 'service-not-allowed';
-      if (isMicDenied) {
+      if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
         setNurseAssistMode(true);
         setErrorMessage(cfg.micDenied);
+        updateStatus('error');
+        return;
+      }
+      if (errCode === 'network') {
+        setIsOffline(true);
+        if (!offlineEngineRef.current) {
+          offlineEngineRef.current = new OfflineSpeechEngine(language === 'ta' ? 'tamilEmergency' : 'hindiFever');
+        }
+        setErrorMessage(cfg.offlineNotice);
         updateStatus('error');
         return;
       }
@@ -190,40 +208,75 @@ export function useVoiceSession(language = 'hi') {
         setNurseAssistMode(true);
         setErrorMessage(cfg.twoFailuresSwitch);
         updateStatus('error');
-        speechHelper.speakText(cfg.twoFailuresSwitch, language);
+        synthesis.speak(cfg.twoFailuresSwitch, language);
         return;
       }
-      setErrorMessage(cfg.lowConfidence);
+      setErrorMessage(message || cfg.lowConfidence);
       updateStatus('error');
+    },
+    onOfflineDetected: () => {
+      setIsOffline(true);
+      if (!offlineEngineRef.current) {
+        offlineEngineRef.current = new OfflineSpeechEngine(language === 'ta' ? 'tamilEmergency' : 'hindiFever');
+      }
     }
   });
 
-  speechHelperRef.current = speechHelper;
+  recognitionRef.current = recognition;
 
+  // Sync live interim transcript
   useEffect(() => {
-    if (!speechHelper.isSupported) {
+    if (recognition.transcript) {
+      setTranscript(recognition.transcript);
+    }
+  }, [recognition.transcript]);
+
+  // Detect unsupported browser & offline network events
+  useEffect(() => {
+    if (!recognition.isSupported && !isOffline) {
       setErrorMessage('Please open this app in Google Chrome');
       updateStatus('unsupported');
     }
-  }, [speechHelper.isSupported, updateStatus]);
 
-  const start = useCallback(() => {
+    const handleOffline = () => {
+      setIsOffline(true);
+      if (!offlineEngineRef.current) {
+        offlineEngineRef.current = new OfflineSpeechEngine(language === 'ta' ? 'tamilEmergency' : 'hindiFever');
+      }
+    };
+    const handleOnline = () => setIsOffline(false);
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('offline', handleOffline);
+      window.addEventListener('online', handleOnline);
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('offline', handleOffline);
+        window.removeEventListener('online', handleOnline);
+      }
+    };
+  }, [recognition.isSupported, isOffline, language, updateStatus]);
+
+  const start = useCallback((sampleFlowKey) => {
     const cfg = getLanguageConfig(language);
     setErrorMessage(null);
+    if (sampleFlowKey) {
+      setIsOffline(true);
+      offlineEngineRef.current = new OfflineSpeechEngine(sampleFlowKey);
+    }
     updateStatus('speaking');
     const prompt = questionIndexRef.current === 0 && askedCountRef.current === 0
       ? cfg.greeting
       : (currentQuestion?.text || cfg.greeting);
-    speechHelper.speakText(prompt, language, () => {
-      updateStatus('listening');
-      speechHelper.startListening();
-    });
-  }, [language, currentQuestion, speechHelper, updateStatus]);
+    synthesis.speak(prompt, language, () => listenNext());
+  }, [language, currentQuestion, synthesis, updateStatus, listenNext]);
 
   const stop = useCallback(() => {
-    speechHelper.stopListening();
+    recognition.stopListening();
+    synthesis.stopSpeaking();
     updateStatus('idle');
-  }, [speechHelper, updateStatus]);
+  }, [recognition, synthesis, updateStatus]);
 
   const answerYesNo = useCallback((confirmed) => {
     const cfg = getLanguageConfig(language);
@@ -233,12 +286,9 @@ export function useVoiceSession(language = 'hi') {
     } else {
       awaitingCorrectionRef.current = true;
       updateStatus('speaking');
-      speechHelper.speakText(cfg.askCorrection, language, () => {
-        updateStatus('listening');
-        speechHelper.startListening();
-      });
+      synthesis.speak(cfg.askCorrection, language, () => listenNext());
     }
-  }, [language, speechHelper, updateStatus]);
+  }, [language, synthesis, updateStatus, listenNext]);
 
   const submitTyped = useCallback((text) => {
     processPatientInput(text, 1.0);
@@ -260,8 +310,10 @@ export function useVoiceSession(language = 'hi') {
     summary,
     readback,
     errorMessage,
-    isOffline: speechHelper.isOfflineMode,
+    isOffline,
     nurseAssistMode,
+    hasVoice: synthesis.hasVoice,
+    textFallback: synthesis.textFallback,
     start,
     stop,
     answerYesNo,

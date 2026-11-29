@@ -1,0 +1,832 @@
+// AUTO-GENERATED ESM BUNDLE from @aarogya-vani/voice-core CommonJS sources
+// Do not edit directly; run: node voice-core/scripts/build-esm.js
+
+// Hindi language configuration for Aarogya Vani
+// Adding a new language only requires creating a config file with this structure.
+const hindi = {
+  code: 'hi',
+  name: 'हिन्दी (Hindi)',
+  speechLocale: 'hi-IN',
+  greeting: 'नमस्ते। मुझे बताइए कि आपको क्या परेशानी हो रही है?',
+  listening: 'सुन रहे हैं...',
+  urgentAlert: 'कृपया तुरंत नर्स को बताएं। यह आपातकालीन लक्षण हो सकता है।',
+  confirmPrompt: 'क्या यह जानकारी सही है?',
+  confirmYes: 'हाँ',
+  confirmNo: 'नहीं',
+  repromptSilence: 'क्या आप सुन पा रहे हैं? कृपया बताएं कि आपको क्या तकलीफ है।',
+  lowConfidence: 'मुझे ठीक से सुनाई नहीं दिया। कृपया माइक के थोड़ा पास आकर दोबारा बोलें।',
+  twoFailuresSwitch: 'आवाज पहचानने में समस्या हो रही है। अब नर्स आपकी मदद करेंगी।',
+  rephraseYesNo: 'मुझे साफ समझ नहीं आया। कृपया केवल हाँ या नहीं बोलें, या नीचे बटन दबाएं।',
+  askCorrection: 'क्या गलत है? कृपया बताएं कि क्या बदलना है।',
+  micDenied: 'माइक की अनुमति नहीं मिली। नर्स अब टाइप करके मदद करेंगी।',
+  offlineNotice: 'इंटरनेट नहीं है। ऑफलाइन मोड चालू है।',
+  yesWords: [
+    'हाँ', 'हां', 'हा', 'जी', 'जी हाँ', 'ठीक', 'ठीक है', 'सही', 'सही है', 'बिल्कुल',
+    'haan', 'han', 'ha', 'ji', 'ji haan', 'theek', 'thik', 'sahi', 'yes', 'yeah', 'yep', 'ok', 'okay', 'correct'
+  ],
+  noWords: [
+    'नहीं', 'नही', 'ना', 'मत', 'गलत', 'गलत है',
+    'nahi', 'nahin', 'na', 'naa', 'galat', 'no', 'nope', 'wrong', 'incorrect'
+  ],
+  symptomKeywords: {
+    fever: ['बुखार', 'बदन गरम', 'कंपकंपी', 'ठंड लगना', 'ताउ', 'bukhar', 'bukhaar', 'fever', 'temperature', 'temp', 'chills', 'kampkampi', 'thandi'],
+    cough: ['खांसी', 'खाँसी', 'खराश', 'khansi', 'khaansi', 'cough', 'dry cough'],
+    pain: ['दर्द', 'पीड़ा', 'जलन', 'चुभन', 'dard', 'peeda', 'pain', 'ache', 'jalan'],
+    vomiting: ['उल्टी', 'उलटी', 'जी मिचलाना', 'मतली', 'ulti', 'ultee', 'vomit', 'vomiting', 'nausea', 'ji michlana', 'ubkai']
+  },
+  redFlagPhrases: {
+    CHEST_PAIN_SWEATING: [
+      'सीने में दर्द', 'छाती में दर्द', 'सीने में जलन', 'पसीना आ रहा', 'पसीना',
+      'seene me dard', 'chhati me dard', 'chaati me dard', 'dil me dard', 'pasina', 'paseena'
+    ],
+    BREATHING_DIFFICULTY: [
+      'सांस लेने में तकलीफ', 'सांस फूलना', 'सांस नहीं आ रही', 'दम घुट रहा',
+      'saans lene me takleef', 'saans phoolna', 'saans me dikkat', 'dam ghutna'
+    ],
+    FAINTING_UNCONSCIOUS: [
+      'बेहोश', 'बेहोशी', 'चक्कर आकर गिर', 'गश खाकर', 'होश नहीं',
+      'behosh', 'behoshi', 'chakkar aakar gir', 'hosh kho gaya'
+    ],
+    HEAVY_BLEEDING: [
+      'ज्यादा खून', 'खून बह रहा', 'खून की उल्टी', 'खून आ रहा',
+      'jyada khoon', 'bahut khoon', 'khoon beh raha', 'khoon ki ulti'
+    ]
+  },
+  questions: [
+    {
+      id: 'chiefComplaint',
+      text: 'आपको मुख्य समस्या क्या है?',
+      shortText: 'समस्या'
+    },
+    {
+      id: 'duration',
+      text: 'यह तकलीफ कितने दिनों या घंटों से है?',
+      shortText: 'अवधि'
+    },
+    {
+      id: 'severity',
+      text: 'यह दर्द या परेशानी कितनी तेज है? 1 से 10 के बीच बताएं, या थोड़ा, मध्यम या बहुत ज्यादा?',
+      shortText: 'गंभीरता'
+    },
+    {
+      id: 'bodyLocation',
+      text: 'तकलीफ शरीर के किस हिस्से में हो रही है?',
+      shortText: 'स्थान'
+    },
+    {
+      id: 'fever',
+      text: 'क्या आपको बुखार या कंपकंपी महसूस हुई है?',
+      shortText: 'बुखार'
+    },
+    {
+      id: 'vomiting',
+      text: 'क्या उल्टी या जी मिचलाने की शिकायत है?',
+      shortText: 'उल्टी'
+    },
+    {
+      id: 'medicinesTaken',
+      text: 'क्या आपने इसके लिए कोई दवा या गोली ली है?',
+      shortText: 'दवाइयाँ'
+    },
+    {
+      id: 'existingIllnesses',
+      text: 'क्या आपको पहले से कोई बीमारी जैसे शुगर, बीपी या सांस की तकलीफ है?',
+      shortText: 'पुरानी बीमारी'
+    }
+  ],
+  formatReadback: (s) =>
+    `आपने बताया: मुख्य तकलीफ ${s.chiefComplaint}। अवधि ${s.duration}। ` +
+    `गंभीरता ${s.severity}। स्थान ${s.bodyLocation}। ` +
+    `दवाइयाँ ${s.medicinesTaken}। क्या यह जानकारी सही है?`
+};
+
+
+// Tamil language configuration for Aarogya Vani
+// Adding a new language only requires creating a config file with this structure.
+const tamil = {
+  code: 'ta',
+  name: 'தமிழ் (Tamil)',
+  speechLocale: 'ta-IN',
+  greeting: 'வணக்கம். உங்களுக்கு என்ன பிரச்சனை அல்லது உடல் உபாதை என்று கூறுங்கள்.',
+  listening: 'கேட்கிறது...',
+  urgentAlert: 'தயவுசெய்து உடனடியாக செவிலியரிடம் (Nurse) தெரிவியுங்கள்.',
+  confirmPrompt: 'இந்த விவரங்கள் சரியானவையா?',
+  confirmYes: 'ஆம்',
+  confirmNo: 'இல்லை',
+  repromptSilence: 'உங்களால் கேட்க முடிகிறதா? உங்களுக்கு என்ன சிரமம் என்று கூறுங்கள்.',
+  lowConfidence: 'சரியாகக் கேட்கவில்லை. மைக்கிற்கு அருகில் வந்து மீண்டும் கூறவும்.',
+  twoFailuresSwitch: 'குரல் பதிவில் சிரமம் உள்ளது. செவிலியர் உங்களுக்கு உதவுவார்.',
+  rephraseYesNo: 'தெளிவாகப் புரியவில்லை. தயவுசெய்து ஆம் அல்லது இல்லை என்று சொல்லவும், அல்லது கீழே உள்ள பொத்தானை அழுத்தவும்.',
+  askCorrection: 'என்ன தவறாக உள்ளது? எதை மாற்ற வேண்டும் என்று கூறுங்கள்.',
+  micDenied: 'மைக் அனுமதி கிடைக்கவில்லை. செவிலியர் தட்டச்சு செய்து உதவுவார்.',
+  offlineNotice: 'இணையம் இல்லை. ஆஃப்லைன் முறை இயக்கத்தில் உள்ளது.',
+  yesWords: [
+    'ஆம்', 'ஆமாம்', 'ஆமா', 'சரி', 'சரிதான்', 'உண்மை',
+    'aam', 'aama', 'aamam', 'ama', 'sari', 'seri', 'yes', 'yeah', 'yep', 'ok', 'okay', 'correct'
+  ],
+  noWords: [
+    'இல்லை', 'இல்ல', 'தப்பு', 'தவறு', 'வேண்டாம்',
+    'illai', 'illa', 'ille', 'thappu', 'thavaru', 'no', 'nope', 'wrong', 'incorrect'
+  ],
+  symptomKeywords: {
+    fever: ['காய்ச்சல்', 'நடுக்கம்', 'உடல் சூடு', 'kaichal', 'kaaichal', 'kaychal', 'fever', 'temperature', 'nadukkam'],
+    cough: ['இருமல்', 'தொண்டை வலி', 'irumal', 'cough'],
+    pain: ['வலி', 'எரிச்சல்', 'நோவு', 'vali', 'pain', 'ache'],
+    vomiting: ['வாந்தி', 'குமட்டல்', 'vanthi', 'vaanthi', 'kumattal', 'vomit', 'vomiting', 'nausea']
+  },
+  redFlagPhrases: {
+    CHEST_PAIN_SWEATING: [
+      'நெஞ்சு வலி', 'நெஞ்சில் வலி', 'வியர்வை', 'நெஞ்சு பாரம்',
+      'nenju vali', 'nenjil vali', 'viyarvai', 'viyartu', 'nenjil baram'
+    ],
+    BREATHING_DIFFICULTY: [
+      'மூச்சு திணறல்', 'மூச்சு விட முடியவில்லை', 'சுவாசம்',
+      'moochu thinaral', 'moochu vanga mudiyala', 'swasam vida mudiyavillai'
+    ],
+    FAINTING_UNCONSCIOUS: [
+      'மயக்கம்', 'மயங்கி விழுந்தார்', 'நினைவில்லை',
+      'mayakkam', 'mayangi vizhundhar', 'ninaivillai'
+    ],
+    HEAVY_BLEEDING: [
+      'அதிக ரத்தம்', 'ரத்த வாந்தி', 'ரத்தம் கொட்டுகிறது',
+      'adhiga ratham', 'ratha vanthi', 'ratham kottudhu'
+    ]
+  },
+  questions: [
+    {
+      id: 'chiefComplaint',
+      text: 'உங்களுக்கு என்ன முக்கியமான பிரச்சனை?',
+      shortText: 'பிரச்சனை'
+    },
+    {
+      id: 'duration',
+      text: 'இந்த சிரமம் எத்தனை நாட்களாக அல்லது மணிநேரமாக உள்ளது?',
+      shortText: 'கால அளவு'
+    },
+    {
+      id: 'severity',
+      text: 'வலி அல்லது சிரமம் எந்த அளவில் உள்ளது? 1 முதல் 10 வரை சொல்லுங்கள், அல்லது குறைவாக, நடுத்தரமாக அல்லது மிக அதிகமாக?',
+      shortText: 'தீவிரம்'
+    },
+    {
+      id: 'bodyLocation',
+      text: 'உடலின் எந்த பகுதியில் பிரச்சனை உள்ளது?',
+      shortText: 'இடம்'
+    },
+    {
+      id: 'fever',
+      text: 'காய்ச்சல் அல்லது நடுக்கம் ஏதேனும் உள்ளதா?',
+      shortText: 'காய்ச்சல்'
+    },
+    {
+      id: 'vomiting',
+      text: 'வாந்தி அல்லது குமட்டல் உள்ளதா?',
+      shortText: 'வாந்தி'
+    },
+    {
+      id: 'medicinesTaken',
+      text: 'இதற்காக ஏதேனும் மாத்திரை அல்லது மருந்து உட்கொண்டீர்களா?',
+      shortText: 'மருந்துகள்'
+    },
+    {
+      id: 'existingIllnesses',
+      text: 'உங்களுக்கு சர்க்கரை நோய், BP அல்லது ஆஸ்துமா போன்ற வேறு ஏதேனும் பழைய பிரச்சனைகள் உள்ளதா?',
+      shortText: 'பழைய நோய்கள்'
+    }
+  ],
+  formatReadback: (s) =>
+    `நீங்கள் கூறியது: முக்கிய பிரச்சனை ${s.chiefComplaint}. கால அளவு ${s.duration}. ` +
+    `தீவிரம் ${s.severity}. இடம் ${s.bodyLocation}. ` +
+    `மருந்துகள் ${s.medicinesTaken}. இந்த விவரங்கள் சரியானவையா?`
+};
+
+
+
+const languages = { hi: hindi, ta: tamil };
+function getLanguageConfig(langCode) {
+  if (!langCode || typeof langCode !== 'string') return languages.hi;
+  const code = langCode.trim().toLowerCase().slice(0, 2);
+  return languages[code] || languages.hi;
+}
+function registerLanguage(config) {
+  if (!config || typeof config !== 'object' || typeof config.code !== 'string') {
+    throw new Error('Invalid language config: "code" string is required');
+  }
+  const code = config.code.trim().toLowerCase().slice(0, 2);
+  languages[code] = config;
+  return languages[code];
+}
+
+
+// Yes/No parser for confirmation & binary symptom questions
+// Returns 'yes' | 'no' | 'unclear' so the caller can rephrase when unclear.
+
+const UNIVERSAL_YES = [
+  'yes', 'yeah', 'yep', 'ok', 'okay', 'correct', 'right', 'true',
+  'haan', 'han', 'ha', 'ji', 'theek', 'thik', 'sahi',
+  'हाँ', 'हां', 'जी', 'ठीक', 'सही',
+  'aam', 'aama', 'aamam', 'sari', 'seri',
+  'ஆம்', 'ஆமாம்', 'ஆமா', 'சரி'
+];
+
+const UNIVERSAL_NO = [
+  'no', 'nope', 'wrong', 'incorrect', 'false', 'never',
+  'nahi', 'nahin', 'na', 'naa', 'galat',
+  'नहीं', 'नही', 'ना', 'गलत',
+  'illai', 'illa', 'ille', 'thappu', 'thavaru',
+  'இல்லை', 'இல்ல', 'தப்பு'
+];
+
+const UNCERTAIN_PHRASES = [
+  'pata nahi', 'malum nahi', 'samajh nahi', 'shayad', 'ho sakta',
+  'पता नहीं', 'मालूम नहीं', 'समझ नहीं', 'शायद',
+  'maybe', 'not sure', 'dont know', "don't know", 'unsure',
+  'theriyala', 'theriyadhu', 'theriyathu', 'தெரியவில்லை', 'தெரியாது'
+];
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function matchesWordList(normalizedText, wordList) {
+  for (const word of wordList) {
+    const w = word.toLowerCase().trim();
+    if (!w) continue;
+    // Use boundary-safe matching for ASCII, direct token/substring match for Indic scripts
+    if (/^[a-z0-9\s]+$/.test(w)) {
+      const pattern = new RegExp(`(?:^|\\s|[,.;!?])${escapeRegExp(w)}(?:$|\\s|[,.;!?])`, 'i');
+      if (pattern.test(normalizedText)) return true;
+    } else if (normalizedText.includes(w)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Parses a patient response into 'yes', 'no', or 'unclear'.
+ * If both yes and no appear, or if text is empty/ambiguous, returns 'unclear'.
+ */
+function parseYesNo(text, lang = 'hi') {
+  if (!text || typeof text !== 'string') {
+    return 'unclear';
+  }
+  const trimmed = text.trim();
+  if (trimmed.length === 0 || trimmed.length > 2000) {
+    return 'unclear';
+  }
+
+  const normalized = trimmed.toLowerCase();
+
+  // Explicit uncertainty phrases ("pata nahi", "not sure", "theriyala") must return 'unclear'
+  if (UNCERTAIN_PHRASES.some(p => normalized.includes(p))) {
+    return 'unclear';
+  }
+
+  const langConfig = getLanguageConfig(lang);
+
+  const yesList = Array.from(new Set([...(langConfig.yesWords || []), ...UNIVERSAL_YES]));
+  const noList = Array.from(new Set([...(langConfig.noWords || []), ...UNIVERSAL_NO]));
+
+  const hasYes = matchesWordList(normalized, yesList);
+  const hasNo = matchesWordList(normalized, noList);
+
+  if (hasYes && !hasNo) return 'yes';
+  if (hasNo && !hasYes) return 'no';
+  return 'unclear';
+}
+
+// Pure JS slot extractor for Hinglish, Tanglish, Hindi, Tamil, and English medical terms
+// Extracts: duration, severity, bodyLocation, fever, vomiting, medicinesTaken, existingIllnesses, chiefComplaint
+
+const NUMBER_WORDS = {
+  ek: '1', one: '1', onnu: '1', एक: '1', ஒன்று: '1',
+  do: '2', two: '2', rendu: '2', दो: '2', இரண்டு: '2',
+  teen: '3', three: '3', moonu: '3', moondru: '3', तीन: '3', மூன்று: '3',
+  chaar: '4', char: '4', four: '4', naalu: '4', चार: '4', நான்கு: '4',
+  paanch: '5', panch: '5', five: '5', anju: '5', पांच: '5', पाँच: '5', ஐந்து: '5',
+  chhe: '6', che: '6', six: '6', aaru: '6', छह: '6', ஆறு: '6',
+  saat: '7', seven: '7', ezhu: '7', सात: '7', ஏழு: '7',
+  aath: '8', eight: '8', ettu: '8', आठ: '8', எட்டு: '8',
+  nau: '9', nine: '9', onbadhu: '9', नौ: '9', ஒன்பது: '9',
+  das: '10', ten: '10', paththu: '10', pathu: '10', दस: '10', பத்து: '10'
+};
+
+function normalizeNumberWords(text) {
+  let out = text;
+  for (const [word, digit] of Object.entries(NUMBER_WORDS)) {
+    if (/^[a-z]+$/.test(word)) {
+      out = out.replace(new RegExp(`\\b${word}\\b`, 'gi'), digit);
+    } else {
+      out = out.split(word).join(digit);
+    }
+  }
+  return out;
+}
+
+function hasNegationNear(lower, termRegex) {
+  const match = lower.match(termRegex);
+  if (!match) return false;
+  const idx = match.index || 0;
+  let before = lower.slice(Math.max(0, idx - 25), idx);
+  let after = lower.slice(idx + match[0].length, Math.min(lower.length, idx + match[0].length + 30));
+
+  // Stop at clause boundaries so negation for another symptom ("aur ulti nahi hai") doesn't bleed over
+  const clauseSplit = /[,.;!?]|\b(?:aur|and|but|par|lekin|matrum|aana)\b|और|लेकिन|पर|மற்றும்|ஆனால்/;
+  const beforeParts = before.split(clauseSplit);
+  before = beforeParts[beforeParts.length - 1];
+  after = after.split(clauseSplit)[0];
+
+  const windowText = `${before} ${after}`;
+  return /\b(no|not|none|never|nahi|nahin|na|illai|illa|ille|onnum illai)\b|नहीं|नही|ना|कोई नहीं|இல்லை|இல்ல/.test(windowText);
+}
+
+function extractDuration(rawText, lower) {
+  const norm = normalizeNumberWords(lower);
+
+  // Numeric + unit (days/hours/weeks/months in English/Hinglish/Tanglish/Hindi/Tamil)
+  const unitMatch = norm.match(/(\d+)\s*(days?|din|dino|dinon|hours?|ghante|ghanto|weeks?|hafte|hafto|months?|mahine|mahino|naal|naatkal|mani|vaaram|maadham|दिन|दिनों|घंटे|घंटों|हफ्ते|महीने|நாள்|நாட்கள்|மணி|வாரம்|மாதம்)/i);
+  if (unitMatch) {
+    const num = unitMatch[1];
+    const unitRaw = unitMatch[2].toLowerCase();
+    let unit = 'days';
+    if (/hour|ghant|mani|घंट|மணி/.test(unitRaw)) unit = 'hours';
+    else if (/week|haft|vaar|हफ्त|வாரம்/.test(unitRaw)) unit = 'weeks';
+    else if (/month|mahin|maadh|महीन|மாதம்/.test(unitRaw)) unit = 'months';
+    return `${num} ${unit}`;
+  }
+
+  if (/\b(kal se|yesterday|netru|nethu)\b|कल से|நேற்று/.test(lower)) return 'Since yesterday (1 day)';
+  if (/\b(aaj se|today|subah se|morning|inniku|kaalai)\b|आज से|सुबह से|இன்று|காலை/.test(lower)) return 'Since today';
+  if (/\b(raat se|last night|raatri)\b|रात से|இரவு/.test(lower)) return 'Since last night';
+
+  return null;
+}
+
+function extractSeverity(lower) {
+  const norm = normalizeNumberWords(lower);
+
+  // Explicit 1-10 numeric rating (e.g. "7/10", "8 number", "severity 6", "10 me se 7")
+  const slashMatch = norm.match(/\b(10|[1-9])\s*(?:\/|out of|me se|mein se)\s*10\b/i);
+  if (slashMatch) {
+    const n = parseInt(slashMatch[1], 10);
+    const label = n >= 7 ? 'Severe' : n >= 4 ? 'Moderate' : 'Mild';
+    return `${n}/10 (${label})`;
+  }
+
+  const numberWordMatch = norm.match(/\b(10|[1-9])\s*(?:number\b|no\.?|नंबर|வரை|எண்)(?=$|\s|[.,!?])/i);
+  if (numberWordMatch) {
+    const n = parseInt(numberWordMatch[1], 10);
+    const label = n >= 7 ? 'Severe' : n >= 4 ? 'Moderate' : 'Mild';
+    return `${n}/10 (${label})`;
+  }
+
+  // Qualitative words
+  if (/\b(bahut|bahut zyada|bahut jyada|tez|bhayankar|zyada|jyada|severe|a lot|extreme|adhigam|romba|kadumai|migavum)\b|बहुत|ज्यादा|तेज|अधिक|மிக அதிகமாக|அதிகம்|கடுமையான/.test(lower)) {
+    return 'Severe (A lot)';
+  }
+  if (/\b(medium|moderate|theek thak|thik thak|beech ka|normal|nadutharam|sariyana)\b|मध्यम|ठीक ठाक|நடுத்தரமாக/.test(lower)) {
+    return 'Moderate (Medium)';
+  }
+  if (/\b(thoda|thode|halka|halki|kam|mild|little|slight|konjam|kammi)\b|थोड़ा|हल्का|कम|குறைவாக|கொஞ்சம்/.test(lower)) {
+    return 'Mild (Little)';
+  }
+
+  return null;
+}
+
+function extractBodyLocation(lower) {
+  const locations = [];
+  const rules = [
+    { label: 'Head', pattern: /\b(head|sir|sar|matha|thalai|manda)\b|सिर|सर|माथा|தலை/ },
+    { label: 'Throat', pattern: /\b(throat|gala|gale|thondai)\b|गला|गले|தொண்டை/ },
+    { label: 'Chest', pattern: /\b(chest|seena|seene|chhati|chaati|nenju|nenjil)\b|सीने|छाती|நெஞ்சு|நெஞ்சில்/ },
+    { label: 'Stomach / Abdomen', pattern: /\b(stomach|abdomen|belly|pet|pait|vayiru|vayitril)\b|पेट|वயிறு|வயிறு|வயிற்றில்/ },
+    { label: 'Back', pattern: /\b(back|kamar|peeth|mudhugu)\b|कमर|पीठ|முதுகு/ },
+    { label: 'Whole body', pattern: /\b(whole body|full body|body ache|badan|poora badan|udambu)\b|पूरे बदन|बदन|उडंबु|உடம்பு|உடல் முழுவதும்/ },
+    { label: 'Legs / Joints', pattern: /\b(leg|legs|knee|joint|joints|pair|ghutne|kaal|muttu)\b|पैर|घुटने|जोड़ों|கால்|மூட்டு/ },
+    { label: 'Arms / Hands', pattern: /\b(hand|arm|haath|hath|kai)\b|हाथ|கை/ }
+  ];
+
+  for (const r of rules) {
+    if (r.pattern.test(lower)) {
+      locations.push(r.label);
+    }
+  }
+  return locations.length > 0 ? locations.join(', ') : null;
+}
+
+function extractFever(lower) {
+  const feverRegex = /\b(fever|bukhar|bukhaar|temp|temperature|chills|kampkampi|kaichal|kaaichal|kaychal|nadukkam)\b|बुखार|बदन गरम|कंपकंपी|कँपकँपी|காய்ச்சல்|நடுக்கம்/;
+  if (!feverRegex.test(lower)) return null;
+  if (hasNegationNear(lower, feverRegex)) return 'None reported (Denied)';
+  const hasChills = /\b(chills|kampkampi|thandi|nadukkam)\b|कंपकंपी|ठंड|நடுக்கம்/.test(lower);
+  const isHigh = /\b(high|tez|bahut|adhigam)\b|तेज|बहुत|அதிக/.test(lower);
+  if (isHigh && hasChills) return 'High fever with chills';
+  if (hasChills) return 'Fever with chills';
+  if (isHigh) return 'High fever';
+  return 'Reported';
+}
+
+function extractVomiting(lower) {
+  const vomitRegex = /\b(vomit|vomiting|nausea|ulti|ultee|ji michlana|ubkai|vanthi|vaanthi|kumattal)\b|उल्टी|उलटी|जी मिचला|வாந்தி|குமட்டல்/;
+  if (!vomitRegex.test(lower)) return null;
+  if (hasNegationNear(lower, vomitRegex)) return 'None reported (Denied)';
+  return 'Reported';
+}
+
+function extractMedicines(rawText, lower) {
+  const medRegex = /\b(medicine|medicines|tablet|tablets|pill|pills|capsule|syrup|paracetamol|dolo|crocin|aspirin|antibiotic|dawa|dawai|dawaiya|goli|marundhu|mathirai|maathirai)\b|दवा|दवाई|दवाइयाँ|गोली|पैरासिटामोल|மருந்து|மாத்திரை/;
+  if (!medRegex.test(lower)) return null;
+  if (hasNegationNear(lower, medRegex)) return 'None taken';
+
+  // Preserve recognized English medical/medicine terms if present
+  const foundTerms = [];
+  const englishMeds = ['paracetamol', 'dolo', 'crocin', 'aspirin', 'antibiotic', 'syrup', 'tablet', 'capsule'];
+  for (const term of englishMeds) {
+    if (lower.includes(term)) {
+      foundTerms.push(term.charAt(0).toUpperCase() + term.slice(1));
+    }
+  }
+  if (/पैरासिटामोल/.test(rawText) && !foundTerms.includes('Paracetamol')) foundTerms.push('Paracetamol');
+  if (/गोली|goli|மாத்திரை|mathirai|maathirai/.test(lower) && !foundTerms.includes('Tablet')) foundTerms.push('Tablet');
+
+  return foundTerms.length > 0
+    ? `${foundTerms.join(', ')} ("${rawText.trim().slice(0, 120)}")`
+    : rawText.trim().slice(0, 120);
+}
+
+function extractHistory(rawText, lower) {
+  const histRegex = /\b(bp|blood pressure|hypertension|sugar|diabetes|asthma|thyroid|heart|kidney|tb|sakkarai|bimari|beemari)\b|शुगर|मधुमेह|बीपी|दमा|अस्थमा|बीमारी|சர்க்கரை|ஆஸ்துமா/;
+  if (!histRegex.test(lower)) return null;
+  if (hasNegationNear(lower, histRegex)) return 'None reported (Denied)';
+
+  const conditions = [];
+  if (/\bbp\b|blood pressure|hypertension|बीपी/.test(lower)) conditions.push('BP / Hypertension');
+  if (/sugar|diabetes|sakkarai|शुगर|मधुमेह|சர்க்கரை/.test(lower)) conditions.push('Diabetes / Sugar');
+  if (/asthma|dama|दमा|अस्थमा|ஆஸ்துமா/.test(lower)) conditions.push('Asthma');
+  if (/thyroid/.test(lower)) conditions.push('Thyroid');
+  if (/heart/.test(lower)) conditions.push('Heart condition');
+  if (/\btb\b|tuberculosis/.test(lower)) conditions.push('TB');
+
+  return conditions.length > 0 ? conditions.join(', ') : rawText.trim().slice(0, 120);
+}
+
+/**
+ * Extracts clinical intake slots from free-form speech in Hindi, Tamil, Hinglish, Tanglish, or English.
+ * Preserves English medical terms ("fever", "BP", "tablet", etc.).
+ */
+function extractSlots(text, lang = 'hi') {
+  if (!text || typeof text !== 'string') {
+    return {};
+  }
+  const safeText = text.trim().slice(0, 5000);
+  if (!safeText) return {};
+
+  const lower = safeText.toLowerCase();
+  const slots = {};
+
+  const duration = extractDuration(safeText, lower);
+  if (duration) slots.duration = duration;
+
+  const severity = extractSeverity(lower);
+  if (severity) slots.severity = severity;
+
+  const bodyLocation = extractBodyLocation(lower);
+  if (bodyLocation) slots.bodyLocation = bodyLocation;
+
+  const fever = extractFever(lower);
+  if (fever) slots.fever = fever;
+
+  const vomiting = extractVomiting(lower);
+  if (vomiting) slots.vomiting = vomiting;
+
+  const medicinesTaken = extractMedicines(safeText, lower);
+  if (medicinesTaken) slots.medicinesTaken = medicinesTaken;
+
+  const existingIllnesses = extractHistory(safeText, lower);
+  if (existingIllnesses) slots.existingIllnesses = existingIllnesses;
+
+  return slots;
+}
+
+// Red-flag detection rules for emergency medical referral
+// Pure rule-based detection for critical emergency conditions
+// NEVER diagnoses, only triggers immediate nurse referral
+
+const RED_FLAGS = [
+  {
+    id: 'CHEST_PAIN_SWEATING',
+    category: 'cardiovascular',
+    description: 'Chest pain with sweating / heavy chest',
+    keywords: [
+      // English
+      'chest pain', 'heart pain', 'chest pressure', 'tightness in chest', 'heart attack',
+      // Hindi / Hinglish / Devanagari
+      'chhati me dard', 'seene me dard', 'chaati me jalan', 'chhati bhari',
+      'seene me jalan', 'chhati me chubhan', 'dil me dard',
+      'सीने में दर्द', 'छाती में दर्द', 'सीने में बहुत तेज दर्द', 'सीने में जलन',
+      // Tamil / Tanglish / Tamil script
+      'nenju vali', 'nenjil vali', 'nenju padamadaipu', 'nenjil baram',
+      'நெஞ்சு வலி', 'நெஞ்சில் வலி', 'நெஞ்சில் கடுமையான வலி'
+    ],
+    compoundTrigger: (text) => {
+      const hasChest = /chest|chhati|seene|chaati|nenju|nenjil|heart|dil|सीने|छाती|நெஞ்சு|நெஞ்சில்/.test(text);
+      const hasSweatOrPain = /pain|dard|vali|sweat|pasin|paseen|viyar|tight|bhari|baram|दर्द|पसीना|வலி|வியர்வை|பாரம்/.test(text);
+      return hasChest && hasSweatOrPain;
+    }
+  },
+  {
+    id: 'BREATHING_DIFFICULTY',
+    category: 'respiratory',
+    description: 'Severe difficulty breathing / shortness of breath',
+    keywords: [
+      // English
+      'breathing difficulty', 'cannot breathe', 'shortness of breath', 'gasping', 'breathless', 'difficulty breathing',
+      // Hindi / Hinglish / Devanagari
+      'saans lene me takleef', 'saans phoolna', 'saans nahi aa rahi', 'dam ghutna', 'saans me dikkat',
+      'सांस लेने में तकलीफ', 'सांस फूलना', 'सांस नहीं आ रही', 'दम घुट रहा',
+      // Tamil / Tanglish / Tamil script
+      'swasam vida mudiyavillai', 'moochu thinaral', 'moochu viduvathil sramam', 'moochu vanga mudiyala',
+      'மூச்சு திணறல்', 'மூச்சு விட முடியவில்லை'
+    ],
+    compoundTrigger: (text) => {
+      return /saans|moochu|breath|swasam|सांस|श्वास|மூச்சு|சுவாசம்/.test(text) &&
+        /takleef|dikkat|phool|thinaral|mudiyavillai|mudiyala|cannot|difficulty|shortness|तकलीफ|दिक्कत|फूल|திணறல்|முடியவில்லை/.test(text);
+    }
+  },
+  {
+    id: 'FAINTING_UNCONSCIOUS',
+    category: 'neurological',
+    description: 'Fainting, collapse or loss of consciousness',
+    keywords: [
+      // English
+      'fainted', 'fainting', 'unconscious', 'passed out', 'collapsed', 'blackout',
+      // Hindi / Hinglish / Devanagari
+      'behosh', 'behoshi', 'chakkar aakar gir gaya', 'gash kha ke', 'hosh kho gaya',
+      'बेहोश', 'बेहोशी', 'चक्कर आकर गिर', 'गश खाकर',
+      // Tamil / Tanglish / Tamil script
+      'mayakkam', 'mayangi vizhundhar', 'ninaivillai', 'mayangi vizhundhu',
+      'மயக்கம்', 'மயங்கி விழுந்தார்', 'நினைவில்லை'
+    ],
+    compoundTrigger: (text) => {
+      return /behosh|mayakkam|mayangi|ninaivillai|faint|unconscious|passed out|blackout|collapsed|बेहोश|மயக்கம்|மயங்கி|நினைவில்லை/.test(text);
+    }
+  },
+  {
+    id: 'HEAVY_BLEEDING',
+    category: 'trauma_hemorrhage',
+    description: 'Heavy uncontrolled bleeding or hemorrhage',
+    keywords: [
+      // English
+      'heavy bleeding', 'bleeding severely', 'blood vomiting', 'coughing blood', 'excessive bleeding',
+      // Hindi / Hinglish / Devanagari
+      'jyada khoon beh raha', 'khoon ki ulti', 'bahut khoon', 'khoon nikal raha', 'raktasrav',
+      'ज्यादा खून', 'खून बह रहा', 'खून की उल्टी',
+      // Tamil / Tanglish / Tamil script
+      'adhiga ratham', 'ratham kottudhu', 'ratha vanthi', 'kodiya ratham',
+      'அதிக ரத்தம்', 'ரத்த வாந்தி', 'ரத்தம் கொட்டுகிறது'
+    ],
+    compoundTrigger: (text) => {
+      const hasBlood = /blood|khoon|ratham|ratha|rakta|खून|रक्त|ரத்தம்|ரத்த/.test(text);
+      const hasBleed = /bleed|vomit|ulti|vanthi|bah|kottu|jyada|adhiga|excessive|heavy|उल्टी|बह|ज्यादा|கொட்டு|வாந்தி|அதிக/.test(text);
+      return hasBlood && hasBleed;
+    }
+  }
+];
+
+function detectRedFlags(transcript, lang) {
+  if (!transcript || typeof transcript !== 'string') {
+    return { hasRedFlag: false, flags: [] };
+  }
+
+  const normalized = transcript.slice(0, 5000).toLowerCase();
+  const langConfig = lang ? getLanguageConfig(lang) : null;
+  const matchedFlags = [];
+
+  for (const flag of RED_FLAGS) {
+    const configPhrases = langConfig?.redFlagPhrases?.[flag.id] || [];
+    const allKeywords = [...flag.keywords, ...configPhrases];
+    const directMatch = allKeywords.some(kw => normalized.includes(kw.toLowerCase()));
+    const compoundMatch = flag.compoundTrigger ? flag.compoundTrigger(normalized) : false;
+
+    if (directMatch || compoundMatch) {
+      matchedFlags.push({
+        id: flag.id,
+        category: flag.category,
+        description: flag.description
+      });
+    }
+  }
+
+  return {
+    hasRedFlag: matchedFlags.length > 0,
+    flags: matchedFlags
+  };
+}
+
+// Question flow state manager (One question at a time, max 8 questions, skipping answered slots)
+
+const LOW_CONFIDENCE_THRESHOLD = 0.55;
+const MAX_QUESTIONS = 8;
+
+/**
+ * Evaluates current patient turn and determines next question or action.
+ * Pure function - runs in Node.js backend and browser frontend offline engine.
+ */
+function nextQuestion({
+  language = 'hi',
+  currentQuestionIndex = 0,
+  extractedState = {},
+  transcript = '',
+  confidence = 1.0,
+  askedCount = 0
+} = {}) {
+  const langConfig = getLanguageConfig(language);
+  const safeTranscript = typeof transcript === 'string' ? transcript.trim().slice(0, 5000) : '';
+
+  // 1. Always check red flags first (even on lower confidence if clearly stated)
+  const redFlagCheck = detectRedFlags(safeTranscript, language);
+  if (redFlagCheck.hasRedFlag) {
+    return {
+      urgent: true,
+      redFlag: redFlagCheck.flags[0],
+      alertText: langConfig.urgentAlert,
+      completed: true,
+      nextQuestion: null,
+      extractedState: {
+        ...extractedState,
+        redFlags: redFlagCheck.flags
+      }
+    };
+  }
+
+  // 2. Handle low-confidence speech: do not advance question, prompt patient to repeat closer
+  if (typeof confidence === 'number' && confidence < LOW_CONFIDENCE_THRESHOLD) {
+    const currentQ = langConfig.questions[currentQuestionIndex] || langConfig.questions[0];
+    return {
+      urgent: false,
+      redFlag: null,
+      lowConfidence: true,
+      promptText: langConfig.lowConfidence,
+      completed: false,
+      nextQuestionIndex: currentQuestionIndex,
+      nextQuestion: currentQ ? { id: currentQ.id, text: currentQ.text, shortText: currentQ.shortText } : null,
+      extractedState: { ...extractedState }
+    };
+  }
+
+  // 3. Extract any slots mentioned in free-form speech and merge into state
+  const newlyExtracted = extractSlots(safeTranscript, language);
+  const updatedState = { ...extractedState };
+  for (const [key, val] of Object.entries(newlyExtracted)) {
+    if (val && !updatedState[key]) {
+      updatedState[key] = val;
+    }
+  }
+
+  // Record explicit answer for the current question slot if not already filled
+  const currentQ = langConfig.questions[currentQuestionIndex];
+  if (currentQ && safeTranscript.length > 0 && !updatedState[currentQ.id]) {
+    updatedState[currentQ.id] = safeTranscript;
+  }
+
+  const nextAskedCount = askedCount + 1;
+  const maxLimit = Math.min(langConfig.questions.length, MAX_QUESTIONS);
+
+  // 4. Find next unanswered question, skipping any slot already answered
+  let nextIndex = currentQuestionIndex + 1;
+  while (nextIndex < maxLimit && updatedState[langConfig.questions[nextIndex].id]) {
+    nextIndex++;
+  }
+
+  // 5. Check completion (max 8 questions or all slots answered)
+  if (nextIndex >= maxLimit || nextAskedCount >= MAX_QUESTIONS) {
+    return {
+      urgent: false,
+      redFlag: null,
+      completed: true,
+      nextQuestion: null,
+      extractedState: updatedState
+    };
+  }
+
+  const nextQ = langConfig.questions[nextIndex];
+  return {
+    urgent: false,
+    redFlag: null,
+    completed: false,
+    nextQuestionIndex: nextIndex,
+    askedCount: nextAskedCount,
+    nextQuestion: {
+      id: nextQ.id,
+      text: nextQ.text,
+      shortText: nextQ.shortText
+    },
+    extractedState: updatedState
+  };
+}
+
+// Alias preserved for backward compatibility with backend voiceCoreAdapter
+const processTurn = nextQuestion;
+
+// Structured summary builder for doctor and simplified patient readback
+// NEVER diagnoses or suggests medicines. Pure intake record.
+
+/**
+ * Generates a short-sentence, jargon-free readback in the patient's language.
+ * Accepts either (summaryOrState, lang) or ({ language, extractedState }).
+ */
+function buildReadback(summaryOrState = {}, language = 'hi') {
+  const targetLang = summaryOrState.language || summaryOrState.intakeLanguage || language || 'hi';
+  const langConfig = getLanguageConfig(targetLang);
+  const src = summaryOrState.extractedState || summaryOrState;
+
+  const summary = {
+    chiefComplaint: src.chiefComplaint || 'Not reported',
+    duration: src.duration || 'Not specified',
+    severity: src.severity || 'Not specified',
+    bodyLocation: src.bodyLocation || 'Not specified',
+    medicinesTaken: src.medicinesTaken || 'None reported'
+  };
+
+  let spokenText = '';
+  if (typeof langConfig.formatReadback === 'function') {
+    spokenText = langConfig.formatReadback(summary);
+  } else {
+    spokenText = `You reported: ${summary.chiefComplaint}. Duration: ${summary.duration}. ` +
+      `Severity: ${summary.severity}. Medicines: ${summary.medicinesTaken}. ${langConfig.confirmPrompt}`;
+  }
+
+  return {
+    spokenText,
+    confirmPrompt: langConfig.confirmPrompt,
+    buttons: {
+      yes: langConfig.confirmYes,
+      no: langConfig.confirmNo
+    }
+  };
+}
+
+/**
+ * Builds structured summary for doctor (in English) and simplified readback for patient (in chosen language).
+ * NEVER diagnoses or suggests medicines. Pure intake record.
+ */
+function buildSummary({ language = 'hi', extractedState = {}, tokenNumber = 'A-101', patientId = 'demo-patient' } = {}) {
+  const structuredSummary = {
+    tokenNumber,
+    patientId,
+    intakeTimestamp: new Date().toISOString(),
+    intakeLanguage: language,
+    chiefComplaint: extractedState.chiefComplaint || 'Not reported',
+    duration: extractedState.duration || 'Not specified',
+    severity: extractedState.severity || 'Not specified',
+    bodyLocation: extractedState.bodyLocation || 'Not specified',
+    associatedSymptoms: {
+      fever: extractedState.fever || 'None reported',
+      vomiting: extractedState.vomiting || 'None reported'
+    },
+    medicinesTaken: extractedState.medicinesTaken || 'None reported',
+    existingIllnesses: extractedState.existingIllnesses || 'None reported',
+    redFlags: extractedState.redFlags || [],
+    isUrgent: Array.isArray(extractedState.redFlags) && extractedState.redFlags.length > 0,
+    clinicalNotice: 'INTAKE SUMMARY ONLY - NOT A MEDICAL DIAGNOSIS OR PRESCRIPTION'
+  };
+
+  const readback = buildReadback(structuredSummary, language);
+
+  return {
+    structuredSummary,
+    patientReadback: readback.spokenText,
+    confirmPrompt: readback.confirmPrompt,
+    buttons: readback.buttons
+  };
+}
+
+export {
+  languages,
+  getLanguageConfig,
+  registerLanguage,
+  RED_FLAGS,
+  detectRedFlags,
+  extractSlots,
+  parseYesNo,
+  nextQuestion,
+  processTurn,
+  buildSummary,
+  buildReadback
+};
+
+export default {
+  languages,
+  getLanguageConfig,
+  registerLanguage,
+  RED_FLAGS,
+  detectRedFlags,
+  extractSlots,
+  parseYesNo,
+  nextQuestion,
+  processTurn,
+  buildSummary,
+  buildReadback
+};
