@@ -21,8 +21,9 @@ export function Card({ children, title, isUrgent = false, elevation = 2, classNa
         <h3
           style={{
             margin: '0 0 1rem 0',
-            fontSize: '1.25rem',
-            fontWeight: '800',
+            fontFamily: TYPE_SCALE.displayFontFamily,
+            fontSize: '1.3rem',
+            fontWeight: '700',
             color: isUrgent ? COLORS.danger : COLORS.textPrimary,
             display: 'flex',
             alignItems: 'center',

@@ -3,11 +3,6 @@ import { COLORS, TYPE_SCALE } from './tokens';
 
 const LazyMicOrb3DCanvas = React.lazy(() => import('./MicOrb3DCanvas'));
 
-/**
- * Pure helper to determine whether to use the lightweight CSS-only mic fallback.
- * Falls back when: WebGL unavailable, prefers-reduced-motion set,
- * navigator.deviceMemory <= 2, hardwareConcurrency <= 4, or liteMode enabled.
- */
 export function shouldUseCssMicFallback({ liteMode = false } = {}) {
   if (liteMode) return true;
   if (typeof window === 'undefined') return true;
@@ -35,10 +30,11 @@ export function shouldUseCssMicFallback({ liteMode = false } = {}) {
 
 function MicCssFallback({ status = 'idle' }) {
   const isListening = status === 'listening';
+  const isSpeaking = status === 'speaking';
   const isUrgent = status === 'urgent';
-  const bg = isUrgent ? COLORS.dangerBg : isListening ? '#E6F4F4' : COLORS.bgCard;
-  const stroke = isUrgent ? COLORS.danger : isListening ? COLORS.success : COLORS.primary;
-  const lip = isUrgent ? COLORS.dangerLip : isListening ? COLORS.successLip : COLORS.primaryLip;
+  const bg = isUrgent ? COLORS.dangerBg : isSpeaking ? COLORS.marigoldBg : isListening ? '#E5F2EC' : COLORS.bgCard;
+  const stroke = isUrgent ? COLORS.danger : isSpeaking ? COLORS.warning : COLORS.primary;
+  const lip = isUrgent ? COLORS.dangerLip : isSpeaking ? COLORS.warningLip : COLORS.primaryLip;
 
   return (
     <div
@@ -50,7 +46,7 @@ function MicCssFallback({ status = 'idle' }) {
         borderRadius: '50%',
         backgroundColor: bg,
         border: `4px solid ${stroke}`,
-        boxShadow: `0 6px 0 ${lip}, 0 10px 18px rgba(28, 25, 23, 0.12)`,
+        boxShadow: `inset 0 2px 0 rgba(255,255,255,0.7), 0 6px 0 ${lip}, 0 10px 18px rgba(28, 25, 23, 0.12)`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center'
@@ -74,17 +70,32 @@ function MicCssFallback({ status = 'idle' }) {
   );
 }
 
-/**
- * Accessible MicOrb3D with automatic CSS fallback & Lite Mode toggle.
- * 3D never carries meaning alone: always paired with text label, icon, and aria-live status.
- */
+const LOCALIZED_ORB_LABELS = {
+  hi: {
+    idle: 'बोलने के लिए दबाएं',
+    listening: 'सुन रहे हैं...',
+    thinking: 'समझ रहे हैं...',
+    speaking: 'बोल रहे हैं...',
+    urgent: 'तुरंत नर्स को बताएं'
+  },
+  ta: {
+    idle: 'பேச அழுத்தவும்',
+    listening: 'கேட்கிறது...',
+    thinking: 'சிந்திக்கிறது...',
+    speaking: 'பேசுகிறது...',
+    urgent: 'உடனடியாக செவிலியரிடம் கூறுங்கள்'
+  }
+};
+
 export function MicOrb3D({
   status = 'idle',
+  language,
   onClick,
   disabled = false,
   label = 'Tap to speak',
   liteMode: externalLiteMode = false,
-  onToggleLiteMode
+  onToggleLiteMode,
+  showLiteToggle = true
 }) {
   const [internalLite, setInternalLite] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -98,16 +109,23 @@ export function MicOrb3D({
   const isListening = status === 'listening';
   const isUrgent = status === 'urgent';
 
-  const statusLabel = isUrgent
-    ? 'URGENT — Tell the nurse now'
-    : isListening
-    ? 'Listening... (सुन रहे हैं / கேட்கிறது)'
-    : status === 'speaking'
-    ? 'Speaking aloud...'
-    : label;
+  let statusLabel = label;
+  if (language && LOCALIZED_ORB_LABELS[language]) {
+    statusLabel = LOCALIZED_ORB_LABELS[language][status] || label || LOCALIZED_ORB_LABELS[language].idle;
+  } else {
+    statusLabel = isUrgent
+      ? 'URGENT — Tell the nurse now'
+      : isListening
+      ? 'Listening...'
+      : status === 'speaking'
+      ? 'Speaking aloud...'
+      : status === 'thinking'
+      ? 'Thinking...'
+      : label;
+  }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '1rem 0', fontFamily: TYPE_SCALE.fontFamily }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '0.75rem 0', fontFamily: TYPE_SCALE.fontFamily }}>
       <button
         type="button"
         onClick={onClick}
@@ -118,10 +136,10 @@ export function MicOrb3D({
           minWidth: '164px',
           minHeight: '164px',
           padding: '0.5rem',
-          borderRadius: '28px',
+          borderRadius: '34px',
           border: `2px solid ${isUrgent ? COLORS.danger : COLORS.borderCard}`,
           backgroundColor: COLORS.bgCard,
-          boxShadow: `0 6px 0 ${COLORS.secondaryLip}, 0 10px 20px rgba(28, 25, 23, 0.1)`,
+          boxShadow: `inset 0 2px 0 rgba(255,255,255,0.9), 0 7px 0 ${COLORS.secondaryLip}, 0 12px 24px rgba(28, 25, 23, 0.1)`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -144,7 +162,7 @@ export function MicOrb3D({
         style={{
           marginTop: '0.85rem',
           fontSize: '1.15rem',
-          fontWeight: '800',
+          fontWeight: '700',
           color: isUrgent ? COLORS.danger : COLORS.textPrimary,
           textAlign: 'center'
         }}
@@ -152,27 +170,29 @@ export function MicOrb3D({
         {statusLabel}
       </div>
 
-      <button
-        type="button"
-        onClick={() => {
-          if (onToggleLiteMode) onToggleLiteMode();
-          else setInternalLite(prev => !prev);
-        }}
-        style={{
-          marginTop: '0.5rem',
-          minHeight: '36px',
-          padding: '0.25rem 0.75rem',
-          borderRadius: '9999px',
-          border: `1px solid ${COLORS.borderCard}`,
-          backgroundColor: COLORS.bgInset,
-          color: COLORS.textSecondary,
-          fontSize: '0.85rem',
-          fontWeight: '700',
-          cursor: 'pointer'
-        }}
-      >
-        {liteMode ? 'Lite mode: ON (CSS)' : 'Lite mode: OFF (3D)'}
-      </button>
+      {showLiteToggle && (
+        <button
+          type="button"
+          onClick={() => {
+            if (onToggleLiteMode) onToggleLiteMode();
+            else setInternalLite(prev => !prev);
+          }}
+          style={{
+            marginTop: '0.45rem',
+            minHeight: '36px',
+            padding: '0.2rem 0.75rem',
+            borderRadius: '9999px',
+            border: `1px solid ${COLORS.borderCard}`,
+            backgroundColor: COLORS.bgInset,
+            color: COLORS.textSecondary,
+            fontSize: '0.8rem',
+            fontWeight: '700',
+            cursor: 'pointer'
+          }}
+        >
+          {liteMode ? 'Lite mode: ON (CSS)' : 'Lite mode: OFF (3D)'}
+        </button>
+      )}
     </div>
   );
 }

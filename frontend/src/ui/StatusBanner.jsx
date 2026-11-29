@@ -3,15 +3,15 @@ import { COLORS, TYPE_SCALE } from './tokens';
 
 const STATUS_META = {
   idle: { icon: '🎙️', label: 'Ready to listen', bg: COLORS.bgInset, border: COLORS.borderCard, color: COLORS.textPrimary },
-  listening: { icon: '🔴', label: 'Listening now...', bg: '#E6F4F4', border: COLORS.primary, color: COLORS.primaryLip },
+  listening: { icon: '🎙️', label: 'Listening now...', bg: '#E5F2EC', border: COLORS.primary, color: COLORS.primary },
   thinking: { icon: '⏳', label: 'Processing your words...', bg: COLORS.bgInset, border: COLORS.borderCard, color: COLORS.textPrimary },
-  speaking: { icon: '🔊', label: 'Speaking aloud...', bg: '#E6F4F4', border: COLORS.primary, color: COLORS.primaryLip },
+  speaking: { icon: '🔊', label: 'Speaking aloud...', bg: COLORS.marigoldBg, border: COLORS.marigold, color: COLORS.marigoldText },
   urgent: { icon: '🚨', label: 'URGENT: Tell the nurse right now', bg: COLORS.dangerBg, border: COLORS.danger, color: COLORS.danger },
-  confirming: { icon: '📋', label: 'Please confirm your summary', bg: COLORS.bgInset, border: COLORS.primary, color: COLORS.textPrimary },
-  done: { icon: '✅', label: 'Intake saved', bg: '#ECFDF5', border: COLORS.success, color: COLORS.success },
+  confirming: { icon: '✓', label: 'Please confirm your summary', bg: COLORS.bgInset, border: COLORS.primary, color: COLORS.textPrimary },
+  done: { icon: '✅', label: 'Intake saved', bg: '#E5F2EC', border: COLORS.primary, color: COLORS.primary },
   error: { icon: '⚠️', label: 'Attention needed', bg: COLORS.warningBg, border: COLORS.warning, color: COLORS.warningLip },
   unsupported: { icon: '🌐', label: 'Please open this app in Google Chrome', bg: COLORS.warningBg, border: COLORS.warning, color: COLORS.warningLip },
-  offline: { icon: '📴', label: 'Offline demo mode active', bg: COLORS.warningBg, border: COLORS.warning, color: COLORS.warningLip }
+  offline: { icon: '📴', label: 'Offline mode active', bg: COLORS.warningBg, border: COLORS.warning, color: COLORS.warningLip }
 };
 
 export function StatusBanner({ status = 'idle', message, isOffline = false }) {
@@ -29,7 +29,7 @@ export function StatusBanner({ status = 'idle', message, isOffline = false }) {
         justifyContent: 'space-between',
         gap: '0.75rem',
         padding: '0.85rem 1rem',
-        borderRadius: '12px',
+        borderRadius: '14px',
         backgroundColor: meta.bg,
         border: `2px solid ${meta.border}`,
         color: meta.color,
@@ -40,7 +40,7 @@ export function StatusBanner({ status = 'idle', message, isOffline = false }) {
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-        <span aria-hidden="true" style={{ fontSize: '1.25rem' }}>{meta.icon}</span>
+        <span aria-hidden="true" style={{ fontSize: '1.2rem' }}>{meta.icon}</span>
         <span>{displayText}</span>
       </div>
       {isOffline && (

@@ -173,11 +173,12 @@ test('UI-13: NurseScreen renders transcript correction, fallback typing, and del
   assert.ok(html.includes('Delete Patient Data'));
 });
 
-test('UI-14: PatientVoiceScreen renders consent gate with intake-only & Chrome privacy notice', () => {
+test('UI-14: PatientVoiceScreen renders consent gate with localized intake-only & Chrome Google notice + 2s lock', () => {
   const html = renderToStaticMarkup(React.createElement(PatientVoiceScreen, { language: 'hi' }));
-  assert.ok(html.includes('symptom intake only, not medical advice'));
-  assert.ok(html.includes('Chrome speech recognition, voice audio is sent to Google'));
-  assert.ok(html.includes('सहमत हूँ (I Agree)'));
+  assert.ok(html.includes('लक्षण दर्ज करने की सहायता है। यह डॉक्टर की सलाह या इलाज नहीं है'));
+  assert.ok(html.includes('गूगल को भेजी जाती है'));
+  assert.ok(html.includes('सहमत हूँ'));
+  assert.ok(html.includes('Hold 2 seconds for nurse controls'));
 });
 
 test('UI-15: Full offline demo flow (Landing -> Try the demo -> New Patient -> Spoken flow -> Confirm -> DoctorScreen)', () => {

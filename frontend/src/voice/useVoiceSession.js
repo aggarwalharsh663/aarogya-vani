@@ -222,6 +222,10 @@ export function useVoiceSession(language = 'hi') {
       const cfg = getLanguageConfig(language);
       setLastConfidence(confidence);
       if (text) setLastHeard(text);
+      if (statusRef.current === 'confirming') {
+        setErrorMessage(cfg.rephraseYesNo);
+        return;
+      }
       if (count >= 2) {
         setNurseAssistMode(true);
         setErrorMessage(cfg.twoFailuresSwitch);
@@ -237,6 +241,10 @@ export function useVoiceSession(language = 'hi') {
       if (isSampleModeRef.current) return;
       const cfg = getLanguageConfig(language);
       recognitionRef.current?.stopListening();
+      if (statusRef.current === 'confirming') {
+        synthesis.speak(cfg.rephraseYesNo, language, () => scheduleListenAfterTts(true));
+        return;
+      }
       updateStatus('speaking');
       synthesis.speak(cfg.repromptSilence, language, () => scheduleListenAfterTts(false));
     },
@@ -244,6 +252,13 @@ export function useVoiceSession(language = 'hi') {
       // REAL mode NEVER falls back to OfflineSpeechEngine / scripted sample answers
       clearListenDelay();
       const cfg = getLanguageConfig(language);
+
+      // Keep confirmation YES/NO buttons visible if recognition fails while confirming
+      if (statusRef.current === 'confirming') {
+        setNurseAssistMode(true);
+        setErrorMessage(message || cfg.rephraseYesNo);
+        return;
+      }
 
       if (errCode === 'no-speech' && count < 2) {
         setErrorMessage(cfg.repromptSilence);

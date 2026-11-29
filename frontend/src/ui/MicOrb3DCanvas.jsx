@@ -94,9 +94,9 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
 
     scene.add(micGroup);
 
-    const COLOR_TEAL = new THREE.Color(0x0f6e6e);
-    const COLOR_ACTIVE = new THREE.Color(0x1e6b43);
-    const COLOR_URGENT = new THREE.Color(0xb91c1c);
+    const COLOR_TEAL = new THREE.Color(0x14533d);
+    const COLOR_ACTIVE = new THREE.Color(0x1b6e50);
+    const COLOR_URGENT = new THREE.Color(0xb83b24);
 
     let rafId = null;
     let lastFrameTime = 0;

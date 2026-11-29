@@ -2,7 +2,7 @@ import React from 'react';
 import { COLORS, TYPE_SCALE } from './tokens';
 
 /**
- * Physical-key style button with a thick 6px bottom edge for YES/NO and Language choices.
+ * Thick clay-like physical key with top highlight, 6px bottom lip, and pressed state.
  */
 export function KeyButton({
   children,
@@ -17,28 +17,32 @@ export function KeyButton({
 }) {
   const tones = {
     neutral: {
-      bg: selected ? '#E6F4F4' : COLORS.bgCard,
-      lip: selected ? COLORS.primary : COLORS.secondaryLip,
-      border: selected ? COLORS.primary : COLORS.borderCard,
-      text: COLORS.textPrimary
+      bg: selected ? COLORS.marigoldBg : COLORS.bgCard,
+      lip: selected ? COLORS.warning : COLORS.secondaryLip,
+      border: selected ? COLORS.marigold : COLORS.borderCard,
+      text: COLORS.textPrimary,
+      highlight: 'rgba(255,255,255,0.85)'
     },
     primary: {
       bg: COLORS.primary,
       lip: COLORS.primaryLip,
       border: COLORS.primaryLip,
-      text: '#FFFFFF'
+      text: '#FFFFFF',
+      highlight: 'rgba(255,255,255,0.28)'
     },
     yes: {
       bg: COLORS.success,
       lip: COLORS.successLip,
       border: COLORS.successLip,
-      text: '#FFFFFF'
+      text: '#FFFFFF',
+      highlight: 'rgba(255,255,255,0.28)'
     },
     no: {
       bg: COLORS.danger,
       lip: COLORS.dangerLip,
       border: COLORS.dangerLip,
-      text: '#FFFFFF'
+      text: '#FFFFFF',
+      highlight: 'rgba(255,255,255,0.28)'
     }
   };
 
@@ -60,14 +64,14 @@ export function KeyButton({
         width: fullWidth ? '100%' : 'auto',
         minHeight: '76px',
         padding: '1rem 1.25rem',
-        borderRadius: '16px',
+        borderRadius: '18px',
         backgroundColor: t.bg,
         color: t.text,
         border: `2px solid ${t.border}`,
-        boxShadow: `0 6px 0 ${t.lip}, 0 8px 16px rgba(28, 25, 23, 0.1)`,
+        boxShadow: `inset 0 2px 0 ${t.highlight}, 0 6px 0 ${t.lip}, 0 10px 18px rgba(28, 25, 23, 0.1)`,
         fontFamily: TYPE_SCALE.fontFamily,
         fontWeight: '800',
-        fontSize: '1.35rem',
+        fontSize: '1.3rem',
         cursor: disabled ? 'not-allowed' : 'pointer',
         opacity: disabled ? 0.6 : 1
       }}
@@ -79,7 +83,7 @@ export function KeyButton({
             marginTop: '0.25rem',
             fontSize: '0.95rem',
             fontWeight: '600',
-            opacity: tone === 'neutral' ? 0.78 : 0.92
+            opacity: tone === 'neutral' ? 0.85 : 0.95
           }}
         >
           {subLabel}

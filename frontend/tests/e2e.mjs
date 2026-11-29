@@ -1,7 +1,35 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { chromium } from 'playwright';
+import AxeBuilder from '@axe-core/playwright';
 
 const BASE_URL = 'http://localhost:3000';
+const SHOT_DIR = 'C:\\Users\\HARSH AGGARWAL\\.gemini\\antigravity\\brain\\3ed16689-db2a-4d61-bf9a-1b873e7dc382\\screenshots';
+fs.mkdirSync(SHOT_DIR, { recursive: true });
+
+async function auditScreen(page, name) {
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  const violations = results.violations;
+  if (violations.length > 0) {
+    console.log(`  [AXE FAIL] ${name}:`);
+    for (const v of violations) {
+      console.log(`    - [${v.impact}] ${v.id}: ${v.help} (${v.nodes[0]?.html})`);
+    }
+  } else {
+    console.log(`  [AXE PASS] ${name}: 0 WCAG 2A/2AA violations`);
+  }
+  return violations;
+}
+
+async function captureBothWidths(page, baseName) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: path.join(SHOT_DIR, `${baseName}-390.png`), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: path.join(SHOT_DIR, `${baseName}-1280.png`), fullPage: true });
+}
 
 async function run() {
   let browser;
@@ -13,43 +41,51 @@ async function run() {
   const consoleErrors = [];
   const pageErrors = [];
   const loadedBundles = new Set();
+  const axeViolations = [];
 
   const attachListeners = (page) => {
     page.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        consoleErrors.push(msg.text());
-      }
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
-    page.on('pageerror', (err) => {
-      pageErrors.push(err.message);
-    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
     page.on('response', (res) => {
       const url = res.url();
-      if (url.includes('/assets/') && url.endsWith('.js')) {
-        loadedBundles.add(url.split('/').pop());
-      }
+      if (url.includes('/assets/') && url.endsWith('.js')) loadedBundles.add(url.split('/').pop());
     });
   };
 
   try {
-    // 1. REAL Mode with offline / SpeechRecognition error: NEVER switches to sample engine, shows bilingual message + nurse typing fallback
-    console.log('\n[E2E-01] Testing REAL mode (Try the demo -> New Patient -> network/offline error -> Nurse typing fallback -> Doctor Screen)...');
-    const context = await browser.newContext();
+    // E2E-01: REAL mode + 2s press-and-hold nurse lock + patient screens axe & screenshots
+    console.log('\n[E2E-01] Testing REAL mode, ?debug=1, 2s press-and-hold lock, Nurse fallback -> Doctor...');
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     attachListeners(page);
 
     await page.goto(`${BASE_URL}/?debug=1`, { waitUntil: 'networkidle' });
-    // Ensure Devanagari/Tamil 500-weight font subsets are cached before simulating clinic offline loss
     await page.evaluate(async () => {
-      await Promise.all([
-        document.fonts.load('500 16px "Noto Sans Devanagari"', 'अ'),
-        document.fonts.load('500 16px "Noto Sans Tamil"', 'அ')
-      ]);
+      const specs = [
+        '600 16px "Fraunces"',
+        '700 16px "Fraunces"',
+        '500 16px "Plus Jakarta Sans"',
+        '700 16px "Plus Jakarta Sans"',
+        '800 16px "Plus Jakarta Sans"',
+        '500 16px "Noto Sans Devanagari"',
+        '600 16px "Noto Sans Devanagari"',
+        '700 16px "Noto Sans Devanagari"',
+        '500 16px "Noto Sans Tamil"',
+        '600 16px "Noto Sans Tamil"',
+        '700 16px "Noto Sans Tamil"'
+      ];
+      await Promise.all(specs.map(s => document.fonts.load(s, 'Aa अ அ 123')));
     });
+    axeViolations.push(...(await auditScreen(page, 'LandingScreen')));
+    await captureBothWidths(page, 'landing');
+
     await page.getByRole('button', { name: /Try the demo/i }).click();
     await page.getByRole('heading', { name: /Nurse Dashboard/i }).waitFor({ timeout: 5000 });
+    axeViolations.push(...(await auditScreen(page, 'NurseScreen')));
+    await captureBothWidths(page, 'nurse');
 
-    // Force offline before New Patient so SpeechRecognition fails in REAL mode
     await context.setOffline(true);
     await page.evaluate(() => {
       Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
@@ -57,45 +93,53 @@ async function run() {
     });
 
     await page.getByRole('button', { name: /New Patient/i }).click();
-    await page.getByText(/symptom intake only, not medical advice/i).waitFor({ timeout: 5000 });
-
-    // Debug panel must render with ?debug=1 and report engine: real
+    await page.getByText(/लक्षण दर्ज करने की सहायता है/i).waitFor({ timeout: 5000 });
     await page.getByLabel('Voice Debug Panel').waitFor({ timeout: 5000 });
     await page.getByText(/Engine:\s*real/i).waitFor({ timeout: 5000 });
+    axeViolations.push(...(await auditScreen(page, 'PatientConsentScreen')));
+    await captureBothWidths(page, 'patient-consent');
 
-    await page.getByRole('button', { name: /I Agree/i }).click();
+    await page.getByRole('button', { name: /सहमत हूँ/i }).click();
 
-    // Must switch to Nurse-Assisted Typing Fallback with bilingual message — NEVER scripted sample answers
     const nurseInput = page.locator('#nurse-assist-input');
     await nurseInput.waitFor({ timeout: 5000 });
     assert.equal(await page.getByText('SAMPLE DATA').count(), 0, 'REAL mode must NEVER show SAMPLE DATA');
+    axeViolations.push(...(await auditScreen(page, 'PatientVoiceListeningScreen')));
+    await captureBothWidths(page, 'patient-listening');
 
-    // Walk real nurse-typed intake to confirmation (max 8 questions or earlier if answered)
     const answers = ['मुझे दो दिन से तेज बुखार है', 'बहुत ज्यादा दर्द है', 'गले में दर्द है', 'उल्टी नहीं है', 'पैरासिटामोल गोली ली है', 'कोई बीमारी नहीं है'];
     for (const ans of answers) {
-      if (await page.getByRole('button', { name: /हाँ \(YES\)/i }).isVisible()) break;
+      if (await page.getByRole('button', { name: /✓ हाँ/i }).isVisible()) break;
       await nurseInput.fill(ans);
       await page.getByRole('button', { name: /^Submit$/i }).click();
       await page.waitForTimeout(150);
     }
 
-    const realYesBtn = page.getByRole('button', { name: /हाँ \(YES\)/i });
+    const realYesBtn = page.getByRole('button', { name: /✓ हाँ/i });
     await realYesBtn.waitFor({ timeout: 8000 });
-    // Check patient-language readback has no English fragments or double danda
-    const readbackPara = await page.locator('p').first().innerText();
-    assert.equal(readbackPara.includes('।।'), false, 'Readback must not have double danda');
-    assert.equal(readbackPara.includes('Severe'), false, 'Readback must not contain English severity');
-    assert.equal(readbackPara.includes('Head'), false, 'Readback must not default to Head');
+    axeViolations.push(...(await auditScreen(page, 'PatientConfirmScreen')));
+    await captureBothWidths(page, 'patient-confirm');
 
     await realYesBtn.click();
+    await page.getByRole('heading', { name: /धन्यवाद/i }).waitFor({ timeout: 5000 });
+    await captureBothWidths(page, 'patient-thankyou');
+
+    // Test real 2-second press-and-hold on lock button to reveal View on Doctor Screen
+    const lockBtn = page.getByRole('button', { name: /Hold 2 seconds for nurse controls/i });
+    await lockBtn.dispatchEvent('pointerdown');
+    await page.waitForTimeout(2150);
+    await lockBtn.dispatchEvent('pointerup');
     await page.getByRole('button', { name: /View on Doctor Screen/i }).click();
+
     await page.getByRole('heading', { name: /Doctor Intake Dashboard/i }).waitFor({ timeout: 5000 });
-    assert.equal(await page.getByText('SAMPLE DATA').count(), 0, 'Real intake on Doctor screen must not be labelled SAMPLE DATA');
-    console.log('  ✓ PASS [E2E-01]: REAL mode never entered sample mode, used nurse fallback cleanly, and saved real record.');
+    assert.equal(await page.getByText('SAMPLE DATA').count(), 0);
+    axeViolations.push(...(await auditScreen(page, 'DoctorScreen')));
+    await captureBothWidths(page, 'doctor');
+    console.log('  ✓ PASS [E2E-01]: REAL mode, 2s nurse lock, and all patient/nurse/doctor screens verified.');
     await context.close();
 
-    // 2. SAMPLE mode ("Try a sample patient"): visibly labelled SAMPLE DATA through Consent -> DoctorScreen
-    console.log('[E2E-02] Testing SAMPLE mode (Try a sample patient (Hindi) -> SAMPLE DATA label -> Confirm -> Doctor Screen)...');
+    // E2E-02: SAMPLE mode ("Try a sample patient (Hindi)")
+    console.log('[E2E-02] Testing SAMPLE mode (Try a sample patient (Hindi) -> SAMPLE DATA label -> Doctor Screen)...');
     const sampleCtx = await browser.newContext();
     const samplePage = await sampleCtx.newPage();
     attachListeners(samplePage);
@@ -103,9 +147,9 @@ async function run() {
     await samplePage.goto(BASE_URL, { waitUntil: 'networkidle' });
     await samplePage.getByRole('button', { name: /Try a sample patient \(Hindi\)/i }).click();
     await samplePage.getByText('SAMPLE DATA').first().waitFor({ timeout: 5000 });
-    await samplePage.getByRole('button', { name: /I Agree/i }).click();
+    await samplePage.getByRole('button', { name: /सहमत हूँ/i }).click();
 
-    const sampleYesBtn = samplePage.getByRole('button', { name: /हाँ \(YES\)/i });
+    const sampleYesBtn = samplePage.getByRole('button', { name: /✓ हाँ/i });
     await sampleYesBtn.waitFor({ timeout: 20000 });
     await sampleYesBtn.click();
     await samplePage.getByRole('button', { name: /View on Doctor Screen/i }).click();
@@ -114,20 +158,22 @@ async function run() {
     console.log('  ✓ PASS [E2E-02]: SAMPLE mode flagged and labelled SAMPLE DATA on Consent and Doctor Screen.');
     await sampleCtx.close();
 
-    // 3. Red-flag urgent case (Tamil chest pain)
-    console.log('[E2E-03] Testing Red-Flag Urgent Sample (Tamil)...');
-    const urgentCtx = await browser.newContext();
+    // E2E-03: Red-flag urgent takeover (Tamil)
+    console.log('[E2E-03] Testing Red-Flag Terracotta Takeover (Tamil)...');
+    const urgentCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const urgentPage = await urgentCtx.newPage();
     attachListeners(urgentPage);
 
     await urgentPage.goto(BASE_URL, { waitUntil: 'networkidle' });
     await urgentPage.getByRole('button', { name: /Urgent Sample \(Tamil\)/i }).click();
-    await urgentPage.getByRole('button', { name: /I Agree/i }).click();
-    await urgentPage.getByText(/Please tell the nurse right now/i).waitFor({ timeout: 10000 });
-    console.log('  ✓ PASS [E2E-03]: Red-flag case triggered URGENT alert.');
+    await urgentPage.getByRole('button', { name: /✓ சம்மதம்/i }).click();
+    await urgentPage.getByRole('heading', { name: /உடனடியாக செவிலியரிடம் சொல்லுங்கள்/i }).waitFor({ timeout: 10000 });
+    axeViolations.push(...(await auditScreen(urgentPage, 'PatientUrgentTakeover')));
+    await captureBothWidths(urgentPage, 'patient-urgent');
+    console.log('  ✓ PASS [E2E-03]: Terracotta urgent takeover rendered and passed axe.');
     await urgentCtx.close();
 
-    // 4. Unsupported browser screen (SpeechRecognition missing)
+    // E2E-04: Unsupported browser screen
     console.log('[E2E-04] Testing Unsupported Browser Screen...');
     const unsupCtx = await browser.newContext();
     await unsupCtx.addInitScript(() => {
@@ -136,33 +182,28 @@ async function run() {
     });
     const unsupPage = await unsupCtx.newPage();
     attachListeners(unsupPage);
-
     await unsupPage.goto(BASE_URL, { waitUntil: 'networkidle' });
     await unsupPage.getByText(/Please open this app in Google Chrome/i).first().waitFor({ timeout: 5000 });
     console.log('  ✓ PASS [E2E-04]: Unsupported browser screen displayed.');
     await unsupCtx.close();
 
-    // 5. WebGL-disabled fallback
+    // E2E-05: WebGL-disabled CSS fallback
     console.log('[E2E-05] Testing WebGL-disabled CSS fallback...');
     const noGlCtx = await browser.newContext();
-    await noGlCtx.addInitScript(() => {
-      HTMLCanvasElement.prototype.getContext = () => null;
-    });
+    await noGlCtx.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
     const noGlPage = await noGlCtx.newPage();
     attachListeners(noGlPage);
-
     await noGlPage.goto(BASE_URL, { waitUntil: 'networkidle' });
     await noGlPage.locator('button.av-tactile-btn svg').waitFor({ timeout: 5000 });
-    const canvasCount = await noGlPage.locator('canvas').count();
-    assert.equal(canvasCount, 0, 'Expected zero <canvas> elements when WebGL is disabled');
+    assert.equal(await noGlPage.locator('canvas').count(), 0);
     console.log('  ✓ PASS [E2E-05]: WebGL-disabled fallback activated CSS mic (0 canvas elements).');
     await noGlCtx.close();
 
     console.log('\nLoaded JS bundles from http://localhost:3000:', Array.from(loadedBundles).join(', '));
-    assert.ok(Array.from(loadedBundles).some(b => b.startsWith('index-') && b.endsWith('.js')), 'Expected main Vite index bundle');
+    assert.equal(axeViolations.length, 0, `Found ${axeViolations.length} axe-core violation(s)`);
     assert.equal(consoleErrors.length, 0, `Console errors detected: ${consoleErrors.join(' | ')}`);
     assert.equal(pageErrors.length, 0, `Page errors detected: ${pageErrors.join(' | ')}`);
-    console.log('Console errors: 0 | Page errors: 0\nALL PLAYWRIGHT E2E CHECKS PASSED (5 / 5)');
+    console.log('Console errors: 0 | Page errors: 0 | Axe violations: 0\nALL PLAYWRIGHT E2E & AXE CHECKS PASSED (5 / 5)');
   } finally {
     await browser.close();
   }

@@ -1,23 +1,26 @@
-// Design tokens for Aarogya Vani — warm, grounded, tactile 3D surface system
-// High contrast (>= 4.5:1), >= 56px touch targets, Devanagari & Tamil offline font pairing.
+// Design tokens for Aarogya Vani — warm clinic-counter clay & paper tactile system
+// High contrast (>= 4.5:1), >= 56px touch targets, Fraunces display + Devanagari & Tamil self-hosted fonts.
 
 export const COLORS = {
-  bgTable: '#F7F3EC',        // Warm linen table surface
-  bgCard: '#FFFDF9',         // Warm ivory card
-  bgInset: '#EFE9DE',        // Recessed transcript / inset tray
-  borderCard: '#DDD5C7',
-  textPrimary: '#1C1917',    // Warm charcoal (contrast > 13:1 on ivory)
-  textSecondary: '#57534E',  // Warm stone (contrast > 6.3:1 on ivory)
-  primary: '#0F6E6E',        // Deep clinic teal (contrast > 5.8:1 with white)
-  primaryLip: '#094A4A',
-  secondary: '#EFE9DE',
-  secondaryLip: '#C9BFAE',
-  success: '#1E6B43',        // Deep forest green (contrast > 6.5:1 with white)
-  successLip: '#12472B',
-  danger: '#B91C1C',         // Deep crimson (contrast > 6.4:1 with white)
-  dangerLip: '#7F1D1D',
-  dangerBg: '#FEF2F2',
-  warning: '#B45309',        // Deep amber (contrast > 5.0:1 with white)
+  bgTable: '#F7F3EC',        // Softly textured linen counter surface
+  bgCard: '#FFFEFA',         // Crisp warm paper-white card surface
+  bgInset: '#F1EBE0',        // Recessed paper tray
+  borderCard: '#DFD6C5',
+  textPrimary: '#1C1917',    // Warm ink charcoal (> 14:1 on paper-white)
+  textSecondary: '#57534E',  // Warm stone (> 6.5:1 on paper-white)
+  primary: '#14533D',        // Deep clinic green (> 8.8:1 with white)
+  primaryLip: '#0B3325',
+  secondary: '#F1EBE0',
+  secondaryLip: '#C7BBA6',
+  marigold: '#D97706',       // Marigold warm highlight accent
+  marigoldText: '#78350F',   // Contrast > 7.5:1 on marigold tint
+  marigoldBg: '#FEF3C7',
+  success: '#14533D',        // Deep clinic green for YES
+  successLip: '#0B3325',
+  danger: '#B83B24',         // Terracotta urgent (> 5.3:1 with white)
+  dangerLip: '#7A2414',
+  dangerBg: '#FFF3F0',
+  warning: '#B45309',        // Deep marigold-amber (> 5.0:1 with white)
   warningLip: '#78350F',
   warningBg: '#FFFBEB',
   focusRing: '#D97706'
@@ -32,7 +35,9 @@ export const SPACING = {
 };
 
 export const TYPE_SCALE = {
+  displayFontFamily: "'Fraunces', 'Noto Sans Devanagari', 'Noto Sans Tamil', serif",
   fontFamily: "'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Tamil', sans-serif",
+  patientFontFamily: "'Noto Sans Devanagari', 'Noto Sans Tamil', 'Plus Jakarta Sans', sans-serif",
   xs: '0.875rem',
   sm: '1rem',
   md: '1.125rem',
@@ -42,9 +47,9 @@ export const TYPE_SCALE = {
 };
 
 export const ELEVATION = {
-  1: '0 2px 0 #DDD5C7, 0 4px 10px rgba(28, 25, 23, 0.06)',
-  2: '0 4px 0 #D5CCBC, 0 8px 18px rgba(28, 25, 23, 0.09)',
-  3: '0 6px 0 #C8BDA9, 0 12px 24px rgba(28, 25, 23, 0.12)'
+  1: 'inset 0 1px 0 rgba(255,255,255,0.8), 0 2px 0 #DFD6C5, 0 4px 10px rgba(28, 25, 23, 0.05)',
+  2: 'inset 0 2px 0 rgba(255,255,255,0.9), 0 5px 0 #D5CBB8, 0 10px 22px rgba(28, 25, 23, 0.08)',
+  3: 'inset 0 2px 0 rgba(255,255,255,0.95), 0 7px 0 #C7BBA6, 0 14px 28px rgba(28, 25, 23, 0.11)'
 };
 
 export const MOTION = {
