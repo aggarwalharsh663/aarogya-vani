@@ -146,11 +146,11 @@ export function NurseScreen({
           </h1>
           <span
             style={{
-              backgroundColor: '#E5F2EC',
-              color: COLORS.primary,
-              border: `1px solid ${COLORS.primary}`,
+              backgroundColor: COLORS.bgInset,
+              color: COLORS.ink,
+              border: `2px solid ${COLORS.ink}`,
               padding: '0.25rem 0.75rem',
-              borderRadius: '9999px',
+              borderRadius: '12px',
               fontSize: '0.82rem',
               fontWeight: '800'
             }}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { KeyButton, Button, StatusBanner, MicOrb3D, COLORS, TYPE_SCALE } from '../ui';
+import { KeyButton, Button, StatusBanner, MicOrb3D, COLORS, RADIUS, TYPE_SCALE } from '../ui';
 import { useVoiceSession } from '../voice/useVoiceSession';
 import { useSpeechSynthesis } from '../voice/useSpeechSynthesis';
 import {
@@ -24,8 +24,7 @@ const QUESTION_IDS = [
 
 const PATIENT_COPY = {
   hi: {
-    sampleBadge: 'नमूना डेटा',
-    consentTitle: 'सहमति और जानकारी',
+    consentTitle: 'बोलकर बताएं',
     consentIntake: 'यह केवल आपके लक्षण दर्ज करने की सहायता है। यह डॉक्टर की सलाह या इलाज नहीं है।',
     consentGoogle: 'क्रोम में बोलने पर आपकी आवाज शब्दों में बदलने के लिए गूगल को भेजी जाती है।',
     consentAgree: '✓ सहमत हूँ',
@@ -34,7 +33,7 @@ const PATIENT_COPY = {
     consentOfflineNotice: 'इंटरनेट बंद है — नर्स टाइप करके मदद करेंगी',
     replayLabel: 'सवाल दोबारा सुनें',
     replayReadbackLabel: 'पूरी जानकारी दोबारा सुनें',
-    textOnlyHint: 'बिना आवाज के बड़ा संदेश (टेक्स्ट मोड)',
+    textOnlyHint: 'टेक्स्ट मोड (बड़ा सवाल)',
     heardPrefix: 'सुना:',
     listeningWait: 'सुन रहे हैं...',
     confirmTitle: 'अपनी जानकारी जांचें',
@@ -43,8 +42,8 @@ const PATIENT_COPY = {
     rowLocationLabel: 'किस जगह पर',
     rowMedicineLabel: 'ली गई दवा',
     notTold: 'बताना बाकी',
-    yesKey: '✓ हाँ',
-    noKey: '✕ नहीं',
+    yesWord: 'हाँ',
+    noWord: 'नहीं',
     yesSub: 'सही है',
     noSub: 'बदलना है',
     urgentHuge: 'अभी तुरंत नर्स को बताएं',
@@ -54,8 +53,7 @@ const PATIENT_COPY = {
     thankGoDoctor: 'आपकी जानकारी दर्ज हो गई है। कृपया डॉक्टर के पास जाएं।'
   },
   ta: {
-    sampleBadge: 'மாதிரித் தகவல்',
-    consentTitle: 'அனுமதி மற்றும் தகவல்',
+    consentTitle: 'பேசிச் சொல்லுங்கள்',
     consentIntake: 'இது அறிகுறிகளைப் பதிவு செய்யும் உதவி மட்டுமே. இது மருத்துவ ஆலோசனையோ சிகிச்சையோ அல்ல.',
     consentGoogle: 'குரோமில் பேசும்போது உங்கள் குரல் எழுத்தாக மாற்ற கூகிளுக்கு அனுப்பப்படும்.',
     consentAgree: '✓ சம்மதம்',
@@ -73,8 +71,8 @@ const PATIENT_COPY = {
     rowLocationLabel: 'எந்த இடத்தில்',
     rowMedicineLabel: 'எடுத்த மருந்து',
     notTold: 'குறிப்பிடவில்லை',
-    yesKey: '✓ ஆம்',
-    noKey: '✕ இல்லை',
+    yesWord: 'ஆம்',
+    noWord: 'இல்லை',
     yesSub: 'சரி',
     noSub: 'மாற்ற வேண்டும்',
     urgentHuge: 'உடனடியாக செவிலியரிடம் சொல்லுங்கள்',
@@ -146,7 +144,59 @@ function localizeMedicineValue(val, lang) {
   return found.length > 0 ? found.join(' ') : (lang === 'ta' ? 'மருந்து எடுத்துள்ளேன்' : 'दवा ली है');
 }
 
-function RoundSpeakerButton({ onClick, ariaLabel, inverted = false }) {
+function RowIcon({ kind }) {
+  const props = { width: 28, height: 28, viewBox: '0 0 24 24', fill: 'none', stroke: COLORS.ink, strokeWidth: 2.4, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
+  if (kind === 'duration') {
+    return (
+      <svg {...props}>
+        <circle cx="12" cy="12" r="9" />
+        <polyline points="12 7 12 12 15 14" />
+      </svg>
+    );
+  }
+  if (kind === 'severity') {
+    return (
+      <svg {...props}>
+        <path d="M12 20V10" />
+        <path d="M18 20V4" />
+        <path d="M6 20v-4" />
+      </svg>
+    );
+  }
+  if (kind === 'location') {
+    return (
+      <svg {...props}>
+        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0Z" />
+        <circle cx="12" cy="10" r="3" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...props}>
+      <rect x="4" y="9" width="16" height="6" rx="3" />
+      <line x1="12" y1="9" x2="12" y2="15" />
+    </svg>
+  );
+}
+
+function KeyIcon({ kind }) {
+  const props = { width: 24, height: 24, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 3, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
+  if (kind === 'yes') {
+    return (
+      <svg {...props}>
+        <polyline points="20 6 9 17 4 12" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...props}>
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  );
+}
+
+function ReplaySpeakerKey({ onClick, ariaLabel }) {
   return (
     <button
       type="button"
@@ -158,11 +208,11 @@ function RoundSpeakerButton({ onClick, ariaLabel, inverted = false }) {
         height: '58px',
         minWidth: '58px',
         minHeight: '58px',
-        borderRadius: '50%',
-        backgroundColor: inverted ? '#FFFEFA' : COLORS.marigoldBg,
-        color: inverted ? COLORS.danger : COLORS.marigoldText,
-        border: `2px solid ${inverted ? '#FFFEFA' : COLORS.marigold}`,
-        boxShadow: `inset 0 2px 0 rgba(255,255,255,0.85), 0 4px 0 ${inverted ? COLORS.dangerLip : COLORS.warningLip}, 0 6px 12px rgba(28,25,23,0.12)`,
+        borderRadius: RADIUS,
+        backgroundColor: COLORS.primary,
+        color: COLORS.ink,
+        border: `3px solid ${COLORS.ink}`,
+        boxShadow: '4px 4px 0 #13221C',
         display: 'inline-flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -170,7 +220,7 @@ function RoundSpeakerButton({ onClick, ariaLabel, inverted = false }) {
         flexShrink: 0
       }}
     >
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
         <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
         <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
@@ -184,6 +234,8 @@ export function PatientVoiceScreen({
   isSample = false,
   sampleKey = 'hindiFever',
   sessionMeta = null,
+  liteMode = false,
+  onToggleLiteMode,
   onComplete,
   onUrgentAlert,
   onBackToNurse
@@ -253,7 +305,6 @@ export function PatientVoiceScreen({
     submitVoiceTurn(sessionIdRef.current, lastFinalTurn.text, lastFinalTurn.confidence || 0.92).catch(() => {});
   }, [lastFinalTurn, isOffline]);
 
-  // Press-and-hold 2 seconds to toggle Nurse Controls Drawer
   const handleLockPointerDown = () => {
     if (nurseUnlocked) {
       setNurseUnlocked(false);
@@ -342,21 +393,21 @@ export function PatientVoiceScreen({
   const locText = localizeLocationValue(summary?.bodyLocation, language);
   const confirmRows = [
     {
-      icon: '🕒',
+      kind: 'duration',
       label: copy.rowDurationLabel,
       value: localizeDurationValue(summary?.duration, language)
     },
     {
-      icon: '🌡️',
+      kind: 'severity',
       label: copy.rowSeverityLabel,
       value: localizeSeverityValue(summary?.severity, language)
     },
     locText
-      ? { icon: '📍', label: copy.rowLocationLabel, value: locText }
-      : { icon: '💊', label: copy.rowMedicineLabel, value: localizeMedicineValue(summary?.medicinesTaken, language) }
+      ? { kind: 'location', label: copy.rowLocationLabel, value: locText }
+      : { kind: 'medicine', label: copy.rowMedicineLabel, value: localizeMedicineValue(summary?.medicinesTaken, language) }
   ];
 
-  // Full-screen Terracotta Urgent Takeover
+  // Full-screen Terracotta Urgent Takeover (no circle icon, pure terracotta surface + crisp white ink)
   if (consentGiven && (urgent || status === 'urgent')) {
     return (
       <div
@@ -365,7 +416,7 @@ export function PatientVoiceScreen({
         style={{
           minHeight: '100vh',
           backgroundColor: COLORS.danger,
-          color: '#FFFDF9',
+          color: '#FFFFFF',
           display: 'flex',
           flexDirection: 'column',
           justifyContent: 'center',
@@ -375,37 +426,23 @@ export function PatientVoiceScreen({
         }}
       >
         <div style={{ maxWidth: '480px', width: '100%', textAlign: 'center' }}>
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '1.25rem' }}>
-            <div
-              className="av-urgent-pulse"
-              style={{
-                width: '104px',
-                height: '104px',
-                borderRadius: '50%',
-                backgroundColor: '#FFFDF9',
-                color: COLORS.danger,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: `0 6px 0 ${COLORS.dangerLip}, 0 12px 24px rgba(0,0,0,0.2)`
-              }}
-            >
-              <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                <line x1="12" y1="9" x2="12" y2="13" />
-                <line x1="12" y1="17" x2="12.01" y2="17" />
-              </svg>
-            </div>
+          <div className="av-urgent-pulse" style={{ display: 'flex', justifyContent: 'center', marginBottom: '1.25rem' }}>
+            <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
           </div>
 
           <div
             style={{
               display: 'inline-block',
-              backgroundColor: COLORS.dangerLip,
-              color: '#FFFDF9',
+              backgroundColor: COLORS.ink,
+              color: '#FFFFFF',
+              border: '3px solid #FFFFFF',
+              borderRadius: RADIUS,
               padding: '0.35rem 0.9rem',
-              borderRadius: '9999px',
-              fontWeight: '700',
+              fontWeight: '800',
               fontSize: '0.95rem',
               marginBottom: '1rem'
             }}
@@ -413,21 +450,20 @@ export function PatientVoiceScreen({
             #{assignedToken}
           </div>
 
-          <h1 style={{ fontSize: 'clamp(2rem, 7vw, 2.75rem)', fontWeight: '700', lineHeight: 1.25, margin: '0 0 1rem 0' }}>
+          <h1 style={{ fontSize: 'clamp(2.1rem, 7vw, 2.9rem)', fontWeight: '800', lineHeight: 1.2, margin: '0 0 1rem 0' }}>
             {copy.urgentHuge}
           </h1>
-          <p style={{ fontSize: '1.25rem', fontWeight: '600', lineHeight: 1.5, opacity: 0.95, margin: '0 0 2rem 0' }}>
+          <p style={{ fontSize: '1.25rem', fontWeight: '600', lineHeight: 1.5, margin: '0 0 2rem 0' }}>
             {copy.urgentSub}
           </p>
 
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', alignItems: 'center' }}>
-            <RoundSpeakerButton
-              inverted={true}
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <ReplaySpeakerKey
               ariaLabel={copy.replayLabel}
               onClick={() => replaySynth.speak(copy.urgentHuge, language)}
             />
             <Button variant="secondary" size="xl" onClick={onBackToNurse}>
-              Nurse Station (Hold / Tap)
+              Nurse Station
             </Button>
           </div>
         </div>
@@ -435,17 +471,16 @@ export function PatientVoiceScreen({
     );
   }
 
-  // Full-height centered Patient Stage (max 480px on desktop, no header/nav, no nested cards)
+  // Full-height sticker-and-keycap Patient Stage (max 480px on desktop, no header/nav)
   return (
     <div
       style={{
         minHeight: '100vh',
+        backgroundColor: COLORS.bgTable,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '1rem 1rem 1.5rem 1rem',
-        boxSizing: 'border-box',
+        padding: '1rem 1rem 1.75rem 1rem',
         fontFamily: TYPE_SCALE.patientFontFamily
       }}
     >
@@ -453,31 +488,27 @@ export function PatientVoiceScreen({
         style={{
           width: '100%',
           maxWidth: '480px',
-          minHeight: 'calc(100vh - 2.5rem)',
-          backgroundColor: COLORS.bgCard,
-          borderRadius: '26px',
-          border: `1px solid ${COLORS.borderCard}`,
-          boxShadow: 'inset 0 2px 0 rgba(255,255,255,0.95), 0 8px 0 #D5CBB8, 0 18px 36px rgba(28, 25, 23, 0.1)',
-          padding: '1.25rem',
-          boxSizing: 'border-box',
+          minHeight: 'calc(100vh - 2.75rem)',
           display: 'flex',
           flexDirection: 'column',
-          justifyContent: 'space-between'
+          justifyContent: 'space-between',
+          gap: '1rem'
         }}
       >
-        {/* Minimal Top Row: Token chip + Sample chip (if sample) + 2s press-and-hold Lock */}
+        {/* Top Row: Square Token Slip tag + Sample tag + 2s Lock Key */}
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem', gap: '0.5rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
               <span
                 style={{
-                  backgroundColor: COLORS.bgInset,
-                  color: COLORS.primary,
-                  border: `1px solid ${COLORS.borderCard}`,
-                  padding: '0.45rem 0.9rem',
-                  borderRadius: '9999px',
+                  backgroundColor: COLORS.bgCard,
+                  color: COLORS.ink,
+                  border: `3px solid ${COLORS.ink}`,
+                  boxShadow: '4px 4px 0 #13221C',
+                  padding: '0.4rem 0.85rem',
+                  borderRadius: RADIUS,
                   fontSize: '0.95rem',
-                  fontWeight: '700'
+                  fontWeight: '800'
                 }}
               >
                 #{assignedToken}
@@ -486,10 +517,12 @@ export function PatientVoiceScreen({
                 <span
                   aria-label="Sample data mode"
                   style={{
-                    backgroundColor: COLORS.warning,
-                    color: '#FFFFFF',
-                    padding: '0.35rem 0.75rem',
-                    borderRadius: '9999px',
+                    backgroundColor: COLORS.primary,
+                    color: COLORS.ink,
+                    border: `3px solid ${COLORS.ink}`,
+                    boxShadow: '4px 4px 0 #13221C',
+                    padding: '0.35rem 0.7rem',
+                    borderRadius: RADIUS,
                     fontSize: '0.8rem',
                     fontWeight: '800'
                   }}
@@ -517,20 +550,21 @@ export function PatientVoiceScreen({
               style={{
                 width: '56px',
                 height: '56px',
-                borderRadius: '14px',
-                border: `1px solid ${nurseUnlocked ? COLORS.marigold : COLORS.borderCard}`,
-                backgroundColor: nurseUnlocked ? COLORS.marigoldBg : COLORS.bgInset,
-                color: nurseUnlocked ? COLORS.marigoldText : COLORS.textSecondary,
+                borderRadius: RADIUS,
+                border: `3px solid ${COLORS.ink}`,
+                boxShadow: '4px 4px 0 #13221C',
+                backgroundColor: nurseUnlocked ? COLORS.primary : COLORS.bgCard,
+                color: COLORS.ink,
                 display: 'inline-flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer',
-                fontSize: '0.65rem',
-                fontWeight: '700'
+                fontSize: '0.68rem',
+                fontWeight: '800'
               }}
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 {nurseUnlocked
                   ? <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                   : <><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></>}
@@ -539,10 +573,21 @@ export function PatientVoiceScreen({
             </button>
           </div>
 
-          {/* Unlocked Nurse Controls Drawer (hidden from patient until 2s hold or error fallback) */}
           {nurseUnlocked && (
-            <div style={{ marginBottom: '1rem', padding: '0.85rem', backgroundColor: COLORS.bgInset, borderRadius: '14px', border: `1px solid ${COLORS.borderCard}`, display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-              <strong style={{ fontSize: '0.9rem', color: COLORS.textPrimary }}>Nurse Controls (Unlocked)</strong>
+            <div
+              style={{
+                marginBottom: '1rem',
+                padding: '0.85rem',
+                backgroundColor: COLORS.bgCard,
+                borderRadius: RADIUS,
+                border: `3px solid ${COLORS.ink}`,
+                boxShadow: '4px 4px 0 #13221C',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.65rem'
+              }}
+            >
+              <strong style={{ fontSize: '0.9rem', color: COLORS.ink }}>Nurse Controls (Unlocked)</strong>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <Button variant="secondary" size="lg" onClick={onBackToNurse}>
                   Back to Nurse Dashboard
@@ -556,9 +601,17 @@ export function PatientVoiceScreen({
             </div>
           )}
 
-          {/* 1. Patient Consent View (pure patient language) */}
+          {/* 1. Patient Consent View (pure native script on clean white slip) */}
           {!consentGiven && (
-            <div style={{ paddingTop: '0.5rem' }}>
+            <div
+              style={{
+                backgroundColor: COLORS.bgCard,
+                border: `3px solid ${COLORS.ink}`,
+                borderRadius: RADIUS,
+                boxShadow: '6px 6px 0 #13221C',
+                padding: '1.35rem'
+              }}
+            >
               {isSample && (
                 <StatusBanner status="offline" message={copy.consentSampleNotice} />
               )}
@@ -566,18 +619,18 @@ export function PatientVoiceScreen({
                 <StatusBanner status="offline" isOffline={true} message={copy.consentOfflineNotice} />
               )}
 
-              <h1 style={{ fontSize: '1.75rem', fontWeight: '700', color: COLORS.textPrimary, margin: '0 0 1rem 0', lineHeight: 1.35 }}>
+              <h1 style={{ fontSize: '2.1rem', fontWeight: '800', color: COLORS.ink, margin: '0 0 1rem 0', lineHeight: 1.2 }}>
                 {copy.consentTitle}
               </h1>
-              <p style={{ fontSize: '1.2rem', color: COLORS.textPrimary, lineHeight: 1.6, margin: '0 0 1rem 0', fontWeight: '600' }}>
+              <p style={{ fontSize: '1.22rem', color: COLORS.ink, lineHeight: 1.6, margin: '0 0 1rem 0', fontWeight: '600' }}>
                 {copy.consentIntake}
               </p>
-              <p style={{ fontSize: '1.05rem', color: COLORS.textSecondary, lineHeight: 1.55, margin: '0 0 1.75rem 0', fontWeight: '500' }}>
+              <p style={{ fontSize: '1.05rem', color: COLORS.textSecondary, lineHeight: 1.55, margin: '0 0 1.5rem 0', fontWeight: '500' }}>
                 {copy.consentGoogle}
               </p>
 
               <KeyButton
-                tone="yes"
+                tone="primary"
                 fullWidth={true}
                 subLabel={copy.consentSub}
                 onClick={handleConsentAccept}
@@ -587,20 +640,20 @@ export function PatientVoiceScreen({
             </div>
           )}
 
-          {/* 2. Confirmation Screen: 3 Icon Rows + Replay Speaker + YES/NO Keys */}
+          {/* 2. Confirmation View: 3 Large Icon Rows + Replay Speaker + YES/NO Keycaps */}
           {consentGiven && status === 'confirming' && (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBottom: '1rem' }}>
-                <h1 style={{ fontSize: '1.5rem', fontWeight: '700', color: COLORS.textPrimary, margin: 0, lineHeight: 1.3 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
+                <h1 style={{ fontSize: '1.75rem', fontWeight: '800', color: COLORS.ink, margin: 0, lineHeight: 1.2 }}>
                   {copy.confirmTitle}
                 </h1>
-                <RoundSpeakerButton
+                <ReplaySpeakerKey
                   ariaLabel={copy.replayReadbackLabel}
                   onClick={() => replaySynth.speak(readback?.spokenText, language)}
                 />
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1rem' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                 {confirmRows.map((row, idx) => (
                   <div
                     key={idx}
@@ -609,17 +662,18 @@ export function PatientVoiceScreen({
                       alignItems: 'center',
                       gap: '0.9rem',
                       padding: '0.9rem 1rem',
-                      backgroundColor: COLORS.bgInset,
-                      borderRadius: '16px',
-                      border: `1px solid ${COLORS.borderCard}`
+                      backgroundColor: COLORS.bgCard,
+                      borderRadius: RADIUS,
+                      border: `3px solid ${COLORS.ink}`,
+                      boxShadow: '4px 4px 0 #13221C'
                     }}
                   >
-                    <span aria-hidden="true" style={{ fontSize: '1.75rem', flexShrink: 0 }}>{row.icon}</span>
+                    <RowIcon kind={row.kind} />
                     <div>
-                      <span style={{ display: 'block', fontSize: '0.85rem', color: COLORS.textSecondary, fontWeight: '600' }}>
+                      <span style={{ display: 'block', fontSize: '0.88rem', color: COLORS.textSecondary, fontWeight: '600' }}>
                         {row.label}
                       </span>
-                      <strong style={{ fontSize: '1.25rem', color: COLORS.textPrimary, fontWeight: '700' }}>
+                      <strong style={{ fontSize: '1.35rem', color: COLORS.ink, fontWeight: '800' }}>
                         {row.value}
                       </strong>
                     </div>
@@ -627,44 +681,65 @@ export function PatientVoiceScreen({
                 ))}
               </div>
 
-              <p style={{ fontSize: '1.15rem', color: COLORS.textPrimary, lineHeight: 1.55, margin: '0 0 1.25rem 0', fontWeight: '600' }}>
-                {readback?.spokenText}
-              </p>
+              <div
+                style={{
+                  backgroundColor: COLORS.bgCard,
+                  border: `3px solid ${COLORS.ink}`,
+                  borderRadius: RADIUS,
+                  padding: '0.9rem 1rem'
+                }}
+              >
+                <p style={{ fontSize: '1.15rem', color: COLORS.ink, lineHeight: 1.55, margin: 0, fontWeight: '600' }}>
+                  {readback?.spokenText}
+                </p>
+              </div>
 
               <div className="av-confirm-keys">
                 <KeyButton tone="yes" fullWidth={true} subLabel={copy.yesSub} onClick={() => handleConfirmYesNo(true)}>
-                  {copy.yesKey}
+                  <KeyIcon kind="yes" />
+                  <span>{copy.yesWord}</span>
                 </KeyButton>
                 <KeyButton tone="no" fullWidth={true} subLabel={copy.noSub} onClick={() => handleConfirmYesNo(false)}>
-                  {copy.noKey}
+                  <KeyIcon kind="no" />
+                  <span>{copy.noWord}</span>
                 </KeyButton>
               </div>
             </div>
           )}
 
-          {/* 3. Thank-You Screen (pure patient language) */}
+          {/* 3. Thank-You View */}
           {consentGiven && status === 'done' && (
-            <div style={{ textAlign: 'center', padding: '1rem 0' }}>
-              <h1 style={{ fontSize: '2rem', fontWeight: '700', color: COLORS.primary, margin: '0 0 1rem 0' }}>
+            <div
+              style={{
+                backgroundColor: COLORS.bgCard,
+                border: `3px solid ${COLORS.ink}`,
+                borderRadius: RADIUS,
+                boxShadow: '6px 6px 0 #13221C',
+                padding: '1.75rem 1.25rem',
+                textAlign: 'center'
+              }}
+            >
+              <h1 style={{ fontSize: '2.25rem', fontWeight: '800', color: COLORS.ink, margin: '0 0 1rem 0' }}>
                 {copy.thankTitle}
               </h1>
               <div
                 style={{
-                  backgroundColor: COLORS.bgInset,
-                  borderRadius: '18px',
-                  padding: '1.5rem',
-                  marginBottom: '1.25rem',
-                  border: `2px solid ${COLORS.primary}`
+                  backgroundColor: COLORS.primary,
+                  border: `3px solid ${COLORS.ink}`,
+                  borderRadius: RADIUS,
+                  boxShadow: '4px 4px 0 #13221C',
+                  padding: '1.25rem',
+                  marginBottom: '1.25rem'
                 }}
               >
-                <div style={{ fontSize: '1rem', fontWeight: '600', color: COLORS.textSecondary }}>
+                <div style={{ fontSize: '1rem', fontWeight: '700', color: COLORS.ink }}>
                   {copy.thankTokenLabel}
                 </div>
-                <div style={{ fontSize: '3rem', fontWeight: '800', color: COLORS.primary, marginTop: '0.25rem' }}>
+                <div style={{ fontSize: '3rem', fontWeight: '800', color: COLORS.ink, marginTop: '0.2rem' }}>
                   #{assignedToken}
                 </div>
               </div>
-              <p style={{ fontSize: '1.25rem', fontWeight: '600', color: COLORS.textPrimary, lineHeight: 1.5, margin: '0 0 1.5rem 0' }}>
+              <p style={{ fontSize: '1.25rem', fontWeight: '600', color: COLORS.ink, lineHeight: 1.5, margin: '0 0 1.25rem 0' }}>
                 {copy.thankGoDoctor}
               </p>
               {isSample && (
@@ -675,67 +750,77 @@ export function PatientVoiceScreen({
             </div>
           )}
 
-          {/* 4. Active Listening / Follow-up Screen */}
+          {/* 4. Active Listening / Follow-up View */}
           {consentGiven && status !== 'confirming' && status !== 'done' && (
-            <div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
               {errorMessage && (
                 <StatusBanner status={status} message={errorMessage} isOffline={isOffline && !isSample} />
               )}
 
               {status === 'unsupported' && (
-                <div style={{ marginBottom: '1rem' }}>
-                  <Button variant="warning" size="lg" fullWidth={true} onClick={() => start('hindiFever')}>
-                    Try a sample patient
-                  </Button>
-                </div>
+                <Button variant="warning" size="lg" fullWidth={true} onClick={() => start('hindiFever')}>
+                  Try a sample patient
+                </Button>
               )}
 
-              {/* Large Question + Round Replay Speaker Button */}
-              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.85rem', marginBottom: '1rem' }}>
+              {/* Question in Giant Native Script + Square Replay Speaker Key */}
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.85rem' }}>
                 <div style={{ flex: 1 }}>
                   {(!hasVoice || textFallback) && (
-                    <span style={{ display: 'block', fontSize: '0.85rem', fontWeight: '700', color: COLORS.marigoldText, marginBottom: '0.25rem' }}>
+                    <span style={{ display: 'block', fontSize: '0.85rem', fontWeight: '700', color: COLORS.ink, marginBottom: '0.25rem' }}>
                       {copy.textOnlyHint}
                     </span>
                   )}
-                  <h2 style={{ fontSize: 'clamp(1.45rem, 4.5vw, 1.85rem)', color: COLORS.textPrimary, lineHeight: 1.45, margin: 0, fontWeight: '600' }}>
+                  <h2 style={{ fontSize: 'clamp(1.65rem, 6vw, 2.2rem)', color: COLORS.ink, lineHeight: 1.35, margin: 0, fontWeight: '800' }}>
                     {textFallback || currentQuestion?.text}
                   </h2>
                 </div>
-                <RoundSpeakerButton
+                <ReplaySpeakerKey
                   ariaLabel={copy.replayLabel}
                   onClick={() => replaySynth.speak(textFallback || currentQuestion?.text, language)}
                 />
               </div>
 
-              {/* Centre: 3D Mic Orb + State Label in patient's language */}
+              {/* Centre: Hero 3D Mic on Token Slip (>= 45vh on phones) */}
               <MicOrb3D
                 status={status}
                 language={language}
+                hero={true}
+                showLiteToggle={false}
+                liteMode={liteMode}
+                onToggleLiteMode={onToggleLiteMode}
                 onClick={handleMicToggle}
               />
 
-              {/* Live Transcript below orb */}
+              {/* Live Transcript Slip below orb */}
               <div
                 aria-label="Live patient transcript"
                 style={{
-                  backgroundColor: COLORS.bgInset,
-                  padding: '0.9rem 1rem',
-                  borderRadius: '14px',
-                  minHeight: '68px',
-                  marginTop: '0.5rem',
-                  border: `1px solid ${COLORS.borderCard}`
+                  backgroundColor: COLORS.bgCard,
+                  padding: '0.85rem 1rem',
+                  borderRadius: RADIUS,
+                  minHeight: '64px',
+                  border: `3px solid ${COLORS.ink}`,
+                  boxShadow: '4px 4px 0 #13221C'
                 }}
               >
-                <span style={{ fontSize: '1.15rem', color: interimTranscript ? COLORS.primary : COLORS.textPrimary, fontWeight: '600', display: 'block' }}>
+                <span style={{ fontSize: '1.15rem', color: interimTranscript ? COLORS.teal : COLORS.ink, fontWeight: '600', display: 'block' }}>
                   {interimTranscript || (status === 'listening' ? copy.listeningWait : (lastHeard ? `${copy.heardPrefix} ${lastHeard}` : '...'))}
                 </span>
               </div>
 
-              {/* Nurse-Assisted Typing Fallback (opens automatically on REAL mode error or when Nurse unlocks drawer) */}
+              {/* Nurse Typing Fallback Slip */}
               {!isSample && (nurseAssistMode || status === 'error' || nurseUnlocked) && (
-                <div style={{ marginTop: '1rem', padding: '0.9rem', backgroundColor: COLORS.warningBg, borderRadius: '14px', border: `2px solid ${COLORS.warning}` }}>
-                  <label htmlFor="nurse-assist-input" style={{ display: 'block', marginBottom: '0.45rem', fontWeight: '700', fontSize: '0.9rem', color: COLORS.warningLip }}>
+                <div
+                  style={{
+                    padding: '0.9rem',
+                    backgroundColor: COLORS.warningBg,
+                    borderRadius: RADIUS,
+                    border: `3px solid ${COLORS.ink}`,
+                    boxShadow: '4px 4px 0 #13221C'
+                  }}
+                >
+                  <label htmlFor="nurse-assist-input" style={{ display: 'block', marginBottom: '0.45rem', fontWeight: '800', fontSize: '0.9rem', color: COLORS.ink }}>
                     Nurse Typing Fallback:
                   </label>
                   <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -745,7 +830,7 @@ export function PatientVoiceScreen({
                       value={typedInput}
                       onChange={(e) => setTypedInput(e.target.value)}
                       placeholder="Type or correct response..."
-                      style={{ flex: 1, minWidth: '180px', minHeight: '56px', padding: '0.75rem', borderRadius: '10px', border: `1px solid ${COLORS.warning}`, fontSize: '1rem' }}
+                      style={{ flex: 1, minWidth: '180px', minHeight: '56px', padding: '0.75rem', borderRadius: RADIUS, border: `3px solid ${COLORS.ink}`, fontSize: '1rem' }}
                     />
                     <Button
                       variant="primary"
@@ -778,7 +863,7 @@ export function PatientVoiceScreen({
           )}
         </div>
 
-        {/* Bottom: Tactile Progress Dots (NO numbers) */}
+        {/* Bottom: Tactile Keycap Progress Dots (NO numbers) */}
         {consentGiven && status !== 'confirming' && status !== 'done' && (
           <div
             role="progressbar"
@@ -786,7 +871,7 @@ export function PatientVoiceScreen({
             aria-valuenow={activeQuestionIdx + 1}
             aria-valuemin={1}
             aria-valuemax={QUESTION_IDS.length}
-            style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.55rem', paddingTop: '1rem' }}
+            style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem', paddingTop: '0.5rem' }}
           >
             {QUESTION_IDS.map((qId, idx) => {
               const filled = idx <= activeQuestionIdx;
@@ -794,11 +879,11 @@ export function PatientVoiceScreen({
                 <span
                   key={qId}
                   style={{
-                    width: idx === activeQuestionIdx ? '22px' : '11px',
-                    height: '11px',
-                    borderRadius: '9999px',
-                    backgroundColor: filled ? COLORS.primary : COLORS.borderCard,
-                    transition: 'width 180ms ease, background-color 180ms ease'
+                    width: idx === activeQuestionIdx ? '26px' : '14px',
+                    height: '14px',
+                    borderRadius: '4px',
+                    border: `2px solid ${COLORS.ink}`,
+                    backgroundColor: idx === activeQuestionIdx ? COLORS.primary : filled ? COLORS.teal : COLORS.bgCard
                   }}
                 />
               );
@@ -817,10 +902,10 @@ export function PatientVoiceScreen({
             marginTop: '1rem',
             padding: '1rem',
             backgroundColor: COLORS.bgCard,
-            borderRadius: '14px',
-            border: `2px dashed ${COLORS.borderCard}`,
+            borderRadius: RADIUS,
+            border: `3px dashed ${COLORS.ink}`,
             fontSize: '0.85rem',
-            color: COLORS.textPrimary
+            color: COLORS.ink
           }}
         >
           <strong style={{ display: 'block', marginBottom: '0.4rem' }}>Voice Debug Panel (?debug=1)</strong>

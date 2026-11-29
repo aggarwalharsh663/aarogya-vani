@@ -107,13 +107,13 @@ async function run() {
 
     const answers = ['मुझे दो दिन से तेज बुखार है', 'बहुत ज्यादा दर्द है', 'गले में दर्द है', 'उल्टी नहीं है', 'पैरासिटामोल गोली ली है', 'कोई बीमारी नहीं है'];
     for (const ans of answers) {
-      if (await page.getByRole('button', { name: /✓ हाँ/i }).isVisible()) break;
+      if (await page.getByRole('button', { name: /हाँ/i }).isVisible()) break;
       await nurseInput.fill(ans);
       await page.getByRole('button', { name: /^Submit$/i }).click();
       await page.waitForTimeout(150);
     }
 
-    const realYesBtn = page.getByRole('button', { name: /✓ हाँ/i });
+    const realYesBtn = page.getByRole('button', { name: /हाँ/i });
     await realYesBtn.waitFor({ timeout: 8000 });
     axeViolations.push(...(await auditScreen(page, 'PatientConfirmScreen')));
     await captureBothWidths(page, 'patient-confirm');
@@ -136,8 +136,8 @@ async function run() {
     console.log('  ✓ PASS [E2E-01]: REAL mode, 2s nurse lock, and all patient/nurse/doctor screens verified.');
     await context.close();
 
-    // E2E-02: SAMPLE mode ("Try a sample patient (Hindi)")
-    console.log('[E2E-02] Testing SAMPLE mode (Try a sample patient (Hindi) -> SAMPLE DATA label -> Doctor Screen)...');
+    // E2E-02: SAMPLE mode ("Sample patient")
+    console.log('[E2E-02] Testing SAMPLE mode (Sample patient -> SAMPLE DATA label -> Doctor Screen)...');
     const sampleCtx = await browser.newContext();
     const samplePage = await sampleCtx.newPage();
     attachListeners(samplePage);
@@ -147,7 +147,7 @@ async function run() {
     await samplePage.getByText('SAMPLE DATA').first().waitFor({ timeout: 5000 });
     await samplePage.getByRole('button', { name: /सहमत हूँ/i }).click();
 
-    const sampleYesBtn = samplePage.getByRole('button', { name: /✓ हाँ/i });
+    const sampleYesBtn = samplePage.getByRole('button', { name: /हाँ/i });
     await sampleYesBtn.waitFor({ timeout: 20000 });
     await sampleYesBtn.click();
     await samplePage.getByRole('button', { name: /View on Doctor Screen/i }).click();

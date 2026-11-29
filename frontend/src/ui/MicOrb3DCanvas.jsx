@@ -39,8 +39,8 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
 
-    const width = 230;
-    const height = 230;
+    const width = 200;
+    const height = 200;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
     container.replaceChildren();
@@ -177,7 +177,15 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
     <div
       ref={containerRef}
       aria-hidden="true"
-      style={{ width: '164px', height: '164px', pointerEvents: 'none' }}
+      style={{
+        width: '200px',
+        height: '200px',
+        margin: '0 auto',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        pointerEvents: 'none',
+      }}
     />
   );
 }
