@@ -64,6 +64,19 @@ body {
   }
 }
 
+.av-landing-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (min-width: 768px) {
+  .av-landing-grid {
+    grid-template-columns: 1.25fr 0.75fr;
+  }
+}
+
 .av-mic-css-listening {
   animation: av-pulse-ring 1.6s ease-in-out infinite;
 }

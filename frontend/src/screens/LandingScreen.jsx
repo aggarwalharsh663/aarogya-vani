@@ -25,7 +25,6 @@ export function LandingScreen({ onStartDemo, onSelectSamplePatient }) {
     try {
       await demoLogin();
     } catch (err) {
-      // If offline or server unreachable, still allow local demo nurse flow
       if (err?.status === 403) {
         setDemoError('Demo mode is disabled on the server. Please use Staff Sign In.');
         setIsLoadingDemo(false);
@@ -47,7 +46,7 @@ export function LandingScreen({ onStartDemo, onSelectSamplePatient }) {
   }
 
   return (
-    <div style={{ maxWidth: '960px', margin: '0 auto', padding: '1.5rem', fontFamily: TYPE_SCALE.fontFamily }}>
+    <div style={{ maxWidth: '1040px', margin: '0 auto', padding: '1.5rem 1.25rem', fontFamily: TYPE_SCALE.fontFamily }}>
       <div style={{ marginBottom: '1rem' }}>
         <StatusBanner
           status="offline"
@@ -61,40 +60,51 @@ export function LandingScreen({ onStartDemo, onSelectSamplePatient }) {
         </div>
       )}
 
-      {/* Distinctive Asymmetric Two-Column Layout with 3D Mic Visual Anchor */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-          gap: '1.5rem',
-          alignItems: 'stretch'
-        }}
-      >
-        {/* Left Column: Clinic Narrative & Primary Actions */}
+      {/* Asymmetric Clinic Counter Layout with 3D Clay Mic Visual Anchor */}
+      <div className="av-landing-grid">
+        {/* Left Column (1.25fr): Display Narrative & Tactile Keys */}
         <Card elevation={2}>
           <span
             style={{
               display: 'inline-block',
-              backgroundColor: COLORS.bgInset,
-              color: COLORS.primaryLip,
-              padding: '0.3rem 0.75rem',
+              backgroundColor: COLORS.marigoldBg,
+              color: COLORS.marigoldText,
+              border: `1px solid ${COLORS.marigold}`,
+              padding: '0.3rem 0.8rem',
               borderRadius: '9999px',
-              fontSize: '0.85rem',
+              fontSize: '0.82rem',
               fontWeight: '800',
-              marginBottom: '0.75rem'
+              marginBottom: '0.85rem'
             }}
           >
-            Ayushman Arogya Mandir • Village Health Intake
+            Ayushman Arogya Mandir • Shared Counter Phone
           </span>
 
-          <h1 style={{ fontSize: '2.25rem', margin: '0 0 0.25rem 0', color: COLORS.textPrimary, fontWeight: '800', lineHeight: 1.15 }}>
+          <h1
+            style={{
+              fontFamily: TYPE_SCALE.displayFontFamily,
+              fontSize: 'clamp(2rem, 5vw, 2.75rem)',
+              margin: '0 0 0.3rem 0',
+              color: COLORS.textPrimary,
+              fontWeight: '700',
+              lineHeight: 1.1
+            }}
+          >
             Aarogya Vani
           </h1>
-          <p style={{ fontSize: '1.3rem', color: COLORS.primary, fontWeight: '700', margin: '0 0 0.85rem 0' }}>
+          <p
+            style={{
+              fontFamily: TYPE_SCALE.patientFontFamily,
+              fontSize: '1.25rem',
+              color: COLORS.primary,
+              fontWeight: '700',
+              margin: '0 0 0.85rem 0'
+            }}
+          >
             आरोग्य वाणी • ஆரோக்கிய வாணி
           </p>
-          <p style={{ fontSize: '1.05rem', color: COLORS.textSecondary, margin: '0 0 1.25rem 0', lineHeight: 1.55 }}>
-            A voice-first intake helper for rural clinics. Older patients speak naturally in Hindi or Tamil; doctors receive a structured English summary. Never diagnoses or prescribes.
+          <p style={{ fontSize: '1.08rem', color: COLORS.textSecondary, margin: '0 0 1.4rem 0', lineHeight: 1.55, maxWidth: '48ch' }}>
+            Voice-first symptom intake for Hindi and Tamil patients. Captures structured clinical notes for doctors — never diagnoses or suggests medicines.
           </p>
 
           {demoError && <StatusBanner status="error" message={demoError} />}
@@ -138,34 +148,17 @@ export function LandingScreen({ onStartDemo, onSelectSamplePatient }) {
           </div>
         </Card>
 
-        {/* Right Column: Tactile 3D Microphone Visual Anchor */}
+        {/* Right Column (0.75fr): Clay 3D Mic Visual Anchor */}
         <Card elevation={3} title="Voice-First Intake Anchor">
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.5rem 0' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.75rem 0 0.25rem 0' }}>
             <MicOrb3D
               status="idle"
               onClick={handleTryDemo}
-              label="Tap to try voice intake"
+              label="Tap to start intake"
             />
-            <div
-              style={{
-                width: '100%',
-                marginTop: '1rem',
-                padding: '0.85rem 1rem',
-                backgroundColor: COLORS.bgInset,
-                borderRadius: '12px',
-                border: `1px solid ${COLORS.borderCard}`,
-                fontSize: '0.95rem',
-                color: COLORS.textSecondary,
-                lineHeight: 1.5
-              }}
-            >
-              <strong style={{ color: COLORS.textPrimary, display: 'block', marginBottom: '0.25rem' }}>
-                Built for Rural Shared Phones
-              </strong>
-              • Speaks slowly in Hindi &amp; Tamil<br />
-              • Understands Hinglish / Tanglish &amp; medical terms<br />
-              • Works offline with scripted sample flows
-            </div>
+            <p style={{ margin: '0.75rem 0 0 0', textAlign: 'center', fontSize: '0.92rem', color: COLORS.textSecondary, lineHeight: 1.5 }}>
+              Speaks slowly in Hindi &amp; Tamil with Hinglish/Tanglish support.
+            </p>
           </div>
         </Card>
       </div>
