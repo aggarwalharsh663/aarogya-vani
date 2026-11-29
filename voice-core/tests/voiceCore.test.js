@@ -330,6 +330,32 @@ test('VC-33: Security - ReDoS resilience with 100,000-char input completes quick
   assert.ok(elapsedMs < 250, `Expected < 250ms, took ${elapsedMs}ms`);
 });
 
+test('VC-34: buildReadback is strictly patient language (no English fragments, no double danda, no raw first-person copy, omits unknown place)', () => {
+  const rb = buildReadback({
+    chiefComplaint: 'मुझे दो दिन से बहुत तेज बुखार और सूखी खांसी आ रही है।',
+    duration: '2 days',
+    severity: 'Severe (A lot)',
+    medicinesTaken: 'Paracetamol, Tablet ("गाँव की दुकान से एक पैरासिटामोल ली थी")',
+    fever: 'High fever'
+  }, 'hi');
+
+  assert.ok(rb.spokenText.includes('2 दिन'));
+  assert.ok(rb.spokenText.includes('बहुत ज्यादा'));
+  assert.ok(rb.spokenText.includes('पैरासिटामोल गोली'));
+  assert.ok(rb.spokenText.endsWith('क्या यह जानकारी सही है?'));
+  assert.equal(/[A-Za-z]/.test(rb.spokenText), false, `Found English fragment in readback: ${rb.spokenText}`);
+  assert.equal(rb.spokenText.includes('।।'), false, 'Must not contain double danda');
+  assert.equal(rb.spokenText.includes('मुझे दो दिन से'), false, 'Must not copy raw first-person sentence');
+  assert.equal(rb.spokenText.includes('सिर') || rb.spokenText.includes('जगह'), false, 'Unknown place must be omitted, never default to Head');
+});
+
+test('VC-35: buildSummary includes explicit isSample flag (false by default, true when sample)', () => {
+  const realSummary = buildSummary({ language: 'hi', extractedState: { chiefComplaint: 'Fever' } });
+  const sampleSummary = buildSummary({ language: 'hi', extractedState: { chiefComplaint: 'Fever' }, isSample: true });
+  assert.strictEqual(realSummary.structuredSummary.isSample, false);
+  assert.strictEqual(sampleSummary.structuredSummary.isSample, true);
+});
+
 console.log('\n===============================================================');
 console.log(` VOICE-CORE TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

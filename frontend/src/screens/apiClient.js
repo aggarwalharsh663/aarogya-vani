@@ -65,10 +65,10 @@ export async function login(email, password) {
   return data;
 }
 
-export async function createSession(language = 'hi') {
+export async function createSession(language = 'hi', isSample = false) {
   return apiFetch('/api/sessions', {
     method: 'POST',
-    body: JSON.stringify({ language })
+    body: JSON.stringify({ language, isSample: Boolean(isSample) })
   });
 }
 

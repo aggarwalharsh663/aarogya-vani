@@ -280,6 +280,24 @@ test('UI-18: MicOrb3DCanvas disposes geometries, materials, renderer, and animat
   assert.ok(canvasSource.includes('visibilitychange'));
 });
 
+test('UI-19: Sample records are visibly flagged SAMPLE DATA on PatientVoiceScreen and DoctorScreen while real records are not', () => {
+  const sampleVoiceHtml = renderToStaticMarkup(React.createElement(PatientVoiceScreen, { language: 'hi', isSample: true }));
+  const realVoiceHtml = renderToStaticMarkup(React.createElement(PatientVoiceScreen, { language: 'hi', isSample: false }));
+  assert.ok(sampleVoiceHtml.includes('SAMPLE DATA'));
+  assert.equal(realVoiceHtml.includes('SAMPLE DATA'), false);
+
+  const doctorHtml = renderToStaticMarkup(
+    React.createElement(DoctorScreen, {
+      summaries: [
+        { tokenNumber: 'A-201', isSample: true, intakeLanguage: 'hi', chiefComplaint: 'Fever' },
+        { tokenNumber: 'A-202', isSample: false, intakeLanguage: 'hi', chiefComplaint: 'Cough' }
+      ]
+    })
+  );
+  assert.ok(doctorHtml.includes('A-201 — SAMPLE DATA'));
+  assert.equal(doctorHtml.includes('A-202 — SAMPLE DATA'), false);
+});
+
 console.log('\n===============================================================');
 console.log(` FRONTEND UI TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

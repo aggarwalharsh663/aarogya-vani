@@ -28,11 +28,13 @@ async function runMigrations() {
       language VARCHAR(8) NOT NULL DEFAULT 'hi',
       status VARCHAR(32) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'completed', 'cancelled')),
       is_urgent BOOLEAN NOT NULL DEFAULT FALSE,
+      is_sample BOOLEAN NOT NULL DEFAULT FALSE,
       nurse_id UUID REFERENCES users(id) ON DELETE SET NULL,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
       updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
     );
   `);
+  await query(`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS is_sample BOOLEAN NOT NULL DEFAULT FALSE;`);
 
   // 3. Consents table
   await query(`

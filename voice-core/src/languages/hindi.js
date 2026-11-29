@@ -12,11 +12,15 @@ module.exports = {
   confirmNo: 'नहीं',
   repromptSilence: 'क्या आप सुन पा रहे हैं? कृपया बताएं कि आपको क्या तकलीफ है।',
   lowConfidence: 'मुझे ठीक से सुनाई नहीं दिया। कृपया माइक के थोड़ा पास आकर दोबारा बोलें।',
-  twoFailuresSwitch: 'आवाज पहचानने में समस्या हो रही है। अब नर्स आपकी मदद करेंगी।',
+  twoFailuresSwitch: 'आवाज पहचानने में समस्या हो रही है। अब नर्स आपकी मदद करेंगी। (Nurse: Speech recognition failed twice — please type patient response below.)',
   rephraseYesNo: 'मुझे साफ समझ नहीं आया। कृपया केवल हाँ या नहीं बोलें, या नीचे बटन दबाएं।',
   askCorrection: 'क्या गलत है? कृपया बताएं कि क्या बदलना है।',
-  micDenied: 'माइक की अनुमति नहीं मिली। नर्स अब टाइप करके मदद करेंगी।',
-  offlineNotice: 'इंटरनेट नहीं है। ऑफलाइन मोड चालू है।',
+  micDenied: 'माइक की अनुमति नहीं मिली। नर्स अब टाइप करके मदद करेंगी। (Nurse: Microphone permission denied — please type patient response below.)',
+  networkError: 'इंटरनेट या आवाज सेवा से संपर्क नहीं हो पा रहा है। नर्स अब टाइप करके मदद करेंगी। (Nurse: Speech recognition network error — please type patient response below.)',
+  serviceNotAllowed: 'ब्राउज़र में आवाज पहचान सेवा उपलब्ध नहीं है। नर्स अब टाइप करके मदद करेंगी। (Nurse: Speech service not allowed — please type patient response below.)',
+  audioCaptureError: 'माइक से आवाज नहीं मिल रही है। नर्स अब टाइप करके मदद करेंगी। (Nurse: No microphone audio detected — please check mic or type below.)',
+  noSpeechFallback: 'आवाज सुनाई नहीं दी। नर्स अब टाइप करके मदद करेंगी। (Nurse: Repeated no-speech — please type patient response below.)',
+  offlineNotice: 'इंटरनेट नहीं है। लाइव आवाज पहचान नहीं चल सकती — नर्स टाइप करके मदद करेंगी। (Nurse: Offline — live SpeechRecognition unavailable, please type below.)',
   yesWords: [
     'हाँ', 'हां', 'हा', 'जी', 'जी हाँ', 'ठीक', 'ठीक है', 'सही', 'सही है', 'बिल्कुल',
     'haan', 'han', 'ha', 'ji', 'ji haan', 'theek', 'thik', 'sahi', 'yes', 'yeah', 'yep', 'ok', 'okay', 'correct'
@@ -91,8 +95,14 @@ module.exports = {
       shortText: 'पुरानी बीमारी'
     }
   ],
-  formatReadback: (s) =>
-    `आपने बताया: मुख्य तकलीफ ${s.chiefComplaint}। अवधि ${s.duration}। ` +
-    `गंभीरता ${s.severity}। स्थान ${s.bodyLocation}। ` +
-    `दवाइयाँ ${s.medicinesTaken}। क्या यह जानकारी सही है?`
+  formatReadback: (s) => {
+    const parts = [];
+    if (s.complaint) parts.push(`लक्षण ${s.complaint}`);
+    if (s.duration) parts.push(`अवधि ${s.duration}`);
+    if (s.severity) parts.push(`तकलीफ ${s.severity}`);
+    if (s.bodyLocation) parts.push(`जगह ${s.bodyLocation}`);
+    if (s.medicinesTaken) parts.push(`दवा ${s.medicinesTaken}`);
+    const body = parts.length > 0 ? parts.join(', ') : 'जानकारी दर्ज हो गई है';
+    return `आपने बताया: ${body}। क्या यह जानकारी सही है?`.replace(/।+/g, '।');
+  }
 };

@@ -1,6 +1,6 @@
 // Web Speech API SpeechSynthesis hook for Aarogya Vani
-// Speaks slowly (rate 0.85), picks the matching regional voice (hi-IN / ta-IN),
-// and falls back to displaying text clearly when no TTS voice is available.
+// Speaks slowly (rate 0.85), handles late getVoices() via voiceschanged, picks best voice for hi-IN / ta-IN,
+// and falls back cleanly to large text-only prompt when no matching voice is installed.
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getLanguageConfig } from '../../../voice-core/src/voiceCore.mjs';
@@ -8,7 +8,18 @@ import { getLanguageConfig } from '../../../voice-core/src/voiceCore.mjs';
 export const DEFAULT_SPEECH_RATE = 0.85;
 
 /**
+ * Counts how many voices match the target language ('hi' or 'ta').
+ */
+export function countVoicesForLanguage(voices = [], language = 'hi') {
+  if (!Array.isArray(voices) || voices.length === 0) return 0;
+  const cfg = getLanguageConfig(language);
+  const shortCode = (cfg.code || 'hi').toLowerCase();
+  return voices.filter(v => (v.lang || '').toLowerCase().startsWith(shortCode)).length;
+}
+
+/**
  * Picks the best matching SpeechSynthesisVoice for a target locale (e.g. 'hi-IN', 'ta-IN').
+ * Prefers exact locale matches + Google/Microsoft natural voices before generic prefix matches.
  */
 export function selectVoiceForLanguage(voices = [], language = 'hi') {
   if (!Array.isArray(voices) || voices.length === 0) return null;
@@ -16,13 +27,16 @@ export function selectVoiceForLanguage(voices = [], language = 'hi') {
   const targetLocale = (cfg.speechLocale || (language === 'ta' ? 'ta-IN' : 'hi-IN')).toLowerCase();
   const shortCode = (cfg.code || 'hi').toLowerCase();
 
-  // Exact locale match (e.g. 'hi-IN' or 'ta-IN')
-  const exact = voices.find(v => (v.lang || '').toLowerCase() === targetLocale);
-  if (exact) return exact;
+  const exactMatches = voices.filter(v => (v.lang || '').toLowerCase() === targetLocale);
+  if (exactMatches.length > 0) {
+    const preferred = exactMatches.find(v => /google|microsoft|natural/i.test(v.name || ''));
+    return preferred || exactMatches[0];
+  }
 
-  // Prefix match (e.g. 'hi' or 'ta')
-  const prefix = voices.find(v => (v.lang || '').toLowerCase().startsWith(shortCode));
-  if (prefix) return prefix;
+  const prefixMatches = voices.filter(v => (v.lang || '').toLowerCase().startsWith(shortCode));
+  if (prefixMatches.length > 0) {
+    return prefixMatches[0];
+  }
 
   return null;
 }
@@ -34,9 +48,9 @@ export function createSpeechSynthesisController({
   getSynth = () => (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null),
   getUtteranceCtor = () => (typeof window !== 'undefined' ? window.SpeechSynthesisUtterance : null),
   onSpeakingChange,
-  onTextFallbackChange
+  onTextFallbackChange,
+  onVoicesLoaded
 } = {}) {
-  // Retain active utterance & safety timer to prevent Chrome GC bug and hung onend events
   let activeUtterance = null;
   let safetyTimer = null;
 
@@ -48,11 +62,18 @@ export function createSpeechSynthesisController({
     activeUtterance = null;
   };
 
+  const getAvailableVoices = () => {
+    const synth = getSynth();
+    const voices = synth && typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+    if (onVoicesLoaded) onVoicesLoaded(voices);
+    return voices;
+  };
+
   const speak = (text, language = 'hi', onDone) => {
     clearTimers();
     if (!text || typeof text !== 'string') {
       if (typeof onDone === 'function') onDone();
-      return { spoken: false, textFallback: null };
+      return { spoken: false, hasVoice: false, textFallback: null, voicesForLangCount: 0 };
     }
 
     const synth = getSynth();
@@ -62,16 +83,24 @@ export function createSpeechSynthesisController({
     if (!synth || !UtteranceCtor) {
       if (onTextFallbackChange) onTextFallbackChange(text);
       if (typeof onDone === 'function') onDone();
-      return { spoken: false, hasVoice: false, textFallback: text };
+      return { spoken: false, hasVoice: false, textFallback: text, voicesForLangCount: 0 };
     }
 
-    const voices = typeof synth.getVoices === 'function' ? synth.getVoices() : [];
+    const voices = getAvailableVoices();
+    const voicesForLangCount = countVoicesForLanguage(voices, language);
     const matchedVoice = selectVoiceForLanguage(voices, language);
     const hasVoice = Boolean(matchedVoice);
 
-    // Always expose text fallback when no matching regional voice is available
+    // If no regional voice is installed, run cleanly in text-only mode instead of gibberish English TTS
+    if (!hasVoice) {
+      if (onTextFallbackChange) onTextFallbackChange(text);
+      if (onSpeakingChange) onSpeakingChange(false);
+      if (typeof onDone === 'function') onDone();
+      return { spoken: false, hasVoice: false, voiceName: null, textFallback: text, voicesForLangCount };
+    }
+
     if (onTextFallbackChange) {
-      onTextFallbackChange(hasVoice ? null : text);
+      onTextFallbackChange(null);
     }
 
     try {
@@ -82,9 +111,7 @@ export function createSpeechSynthesisController({
       activeUtterance = utterance;
       utterance.lang = cfg.speechLocale || (language === 'ta' ? 'ta-IN' : 'hi-IN');
       utterance.rate = DEFAULT_SPEECH_RATE;
-      if (matchedVoice) {
-        utterance.voice = matchedVoice;
-      }
+      utterance.voice = matchedVoice;
 
       if (onSpeakingChange) onSpeakingChange(true);
 
@@ -103,7 +130,6 @@ export function createSpeechSynthesisController({
         finish();
       };
 
-      // Safety timeout in case browser speechSynthesis hangs without firing onend
       const estimatedMs = Math.min(20000, Math.max(4000, text.length * 140));
       safetyTimer = setTimeout(finish, estimatedMs);
       if (typeof safetyTimer.unref === 'function') {
@@ -111,13 +137,13 @@ export function createSpeechSynthesisController({
       }
 
       synth.speak(utterance);
-      return { spoken: true, hasVoice, voiceName: matchedVoice?.name || null, textFallback: hasVoice ? null : text };
+      return { spoken: true, hasVoice: true, voiceName: matchedVoice.name || null, textFallback: null, voicesForLangCount };
     } catch {
       clearTimers();
       if (onSpeakingChange) onSpeakingChange(false);
       if (onTextFallbackChange) onTextFallbackChange(text);
       if (typeof onDone === 'function') onDone();
-      return { spoken: false, hasVoice: false, textFallback: text };
+      return { spoken: false, hasVoice: false, textFallback: text, voicesForLangCount };
     }
   };
 
@@ -130,40 +156,53 @@ export function createSpeechSynthesisController({
     if (onSpeakingChange) onSpeakingChange(false);
   };
 
-  return { speak, stop };
+  return { speak, stop, getAvailableVoices };
 }
 
 export function useSpeechSynthesis(language = 'hi') {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [hasVoice, setHasVoice] = useState(false);
+  const [voicesForLangCount, setVoicesForLangCount] = useState(0);
+  const [selectedVoiceName, setSelectedVoiceName] = useState(null);
   const [textFallback, setTextFallback] = useState(null);
 
   const controllerRef = useRef(null);
 
   useEffect(() => {
-    const refreshVoices = () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        const voices = window.speechSynthesis.getVoices();
-        setHasVoice(Boolean(selectVoiceForLanguage(voices, language)));
-      } else {
-        setHasVoice(false);
-      }
+    const refreshVoices = (explicitVoices) => {
+      const voices = Array.isArray(explicitVoices)
+        ? explicitVoices
+        : (typeof window !== 'undefined' && 'speechSynthesis' in window
+          ? window.speechSynthesis.getVoices()
+          : []);
+      const count = countVoicesForLanguage(voices, language);
+      const matched = selectVoiceForLanguage(voices, language);
+      setVoicesForLangCount(count);
+      setHasVoice(Boolean(matched));
+      setSelectedVoiceName(matched?.name || null);
     };
 
     refreshVoices();
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.addEventListener?.('voiceschanged', refreshVoices);
+      const onVoicesChanged = () => refreshVoices();
+      window.speechSynthesis.addEventListener?.('voiceschanged', onVoicesChanged);
+      controllerRef.current = createSpeechSynthesisController({
+        onSpeakingChange: (speaking) => setIsSpeaking(speaking),
+        onTextFallbackChange: (fallback) => setTextFallback(fallback),
+        onVoicesLoaded: (voices) => refreshVoices(voices)
+      });
+      return () => {
+        window.speechSynthesis.removeEventListener?.('voiceschanged', onVoicesChanged);
+        controllerRef.current?.stop();
+      };
     }
 
     controllerRef.current = createSpeechSynthesisController({
       onSpeakingChange: (speaking) => setIsSpeaking(speaking),
-      onTextFallbackChange: (fallback) => setTextFallback(fallback)
+      onTextFallbackChange: (fallback) => setTextFallback(fallback),
+      onVoicesLoaded: (voices) => refreshVoices(voices)
     });
-
     return () => {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.removeEventListener?.('voiceschanged', refreshVoices);
-      }
       controllerRef.current?.stop();
     };
   }, [language]);
@@ -179,6 +218,8 @@ export function useSpeechSynthesis(language = 'hi') {
   return {
     isSpeaking,
     hasVoice,
+    voicesForLangCount,
+    selectedVoiceName,
     textFallback,
     speak,
     stopSpeaking

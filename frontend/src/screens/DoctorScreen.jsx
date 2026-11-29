@@ -94,7 +94,24 @@ export function DoctorScreen({ summaries = [], onBackToNurse, isLoading: propLoa
                       textAlign: 'left'
                     }}
                   >
-                    <span>Token #{item.tokenNumber}</span>
+                    <span>
+                      Token #{item.tokenNumber}
+                      {item.isSample && (
+                        <span
+                          style={{
+                            marginLeft: '0.4rem',
+                            backgroundColor: COLORS.warning,
+                            color: '#FFFFFF',
+                            padding: '0.1rem 0.45rem',
+                            borderRadius: '9999px',
+                            fontSize: '0.7rem',
+                            fontWeight: '800'
+                          }}
+                        >
+                          SAMPLE DATA
+                        </span>
+                      )}
+                    </span>
                     {item.isUrgent && <span style={{ color: COLORS.danger, fontSize: '0.85rem' }}>🚨 URGENT</span>}
                   </button>
                 );
@@ -104,7 +121,17 @@ export function DoctorScreen({ summaries = [], onBackToNurse, isLoading: propLoa
 
           {/* Subtle Flat Clinical Detail View */}
           {activeItem && (
-            <Card elevation={1} isUrgent={activeItem.isUrgent} title={`Token #${activeItem.tokenNumber}`}>
+            <Card
+              elevation={1}
+              isUrgent={activeItem.isUrgent}
+              title={`Token #${activeItem.tokenNumber}${activeItem.isSample ? ' — SAMPLE DATA' : ''}`}
+            >
+              {activeItem.isSample && (
+                <StatusBanner
+                  status="offline"
+                  message="SAMPLE DATA — Generated from a scripted sample patient flow, not real patient intake."
+                />
+              )}
               <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
                 <Button
                   variant={viewMode === 'en' ? 'primary' : 'secondary'}

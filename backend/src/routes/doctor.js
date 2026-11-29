@@ -31,7 +31,7 @@ router.get('/summaries', verifyToken, requireRole(['doctor', 'admin']), async (r
               s.encrypted_chief_complaint, s.encrypted_duration, s.encrypted_severity,
               s.encrypted_location, s.encrypted_associated_symptoms, s.encrypted_medicines,
               s.encrypted_history, s.created_at,
-              ses.language as intake_language, ses.status as session_status
+              ses.language as intake_language, ses.status as session_status, ses.is_sample as is_sample
        FROM summaries s
        JOIN sessions ses ON s.session_id = ses.id
        WHERE (s.is_confirmed = TRUE OR s.is_urgent = TRUE OR $1 = 'admin')
@@ -50,6 +50,7 @@ router.get('/summaries', verifyToken, requireRole(['doctor', 'admin']), async (r
       tokenNumber: row.token_number,
       isUrgent: row.is_urgent,
       isConfirmed: row.is_confirmed,
+      isSample: Boolean(row.is_sample),
       intakeLanguage: row.intake_language,
       chiefComplaint: decrypt(row.encrypted_chief_complaint),
       duration: decrypt(row.encrypted_duration),
@@ -82,7 +83,7 @@ router.get('/summaries/:id', verifyToken, requireRole(['doctor', 'admin']), asyn
 
   try {
     const result = await query(
-      `SELECT s.*, ses.language as intake_language, ses.status as session_status
+      `SELECT s.*, ses.language as intake_language, ses.status as session_status, ses.is_sample as is_sample
        FROM summaries s
        JOIN sessions ses ON s.session_id = ses.id
        WHERE s.id::text = $1 OR s.session_id::text = $1 OR s.token_number = $1
@@ -107,6 +108,7 @@ router.get('/summaries/:id', verifyToken, requireRole(['doctor', 'admin']), asyn
       tokenNumber: row.token_number,
       isUrgent: row.is_urgent,
       isConfirmed: row.is_confirmed,
+      isSample: Boolean(row.is_sample),
       intakeLanguage: row.intake_language,
       chiefComplaint: decrypt(row.encrypted_chief_complaint),
       duration: decrypt(row.encrypted_duration),

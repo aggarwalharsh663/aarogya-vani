@@ -25,9 +25,14 @@ export function PatientVoiceScreen({
   const sessionIdRef = useRef(sessionMeta?.sessionId || null);
   const lastSentSeqRef = useRef(null);
 
+  const showDebug = typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).get('debug') === '1';
+
   const {
     status,
     transcript,
+    interimTranscript,
+    lastHeard,
     currentQuestion,
     urgent,
     summary,
@@ -36,6 +41,9 @@ export function PatientVoiceScreen({
     isOffline,
     nurseAssistMode,
     lastFinalTurn,
+    hasVoice,
+    textFallback,
+    debugInfo,
     start,
     stop,
     answerYesNo,
@@ -47,10 +55,11 @@ export function PatientVoiceScreen({
     if (urgent && onUrgentAlert) {
       onUrgentAlert({
         tokenNumber: assignedToken,
-        reason: transcript || 'Red flag symptom detected during voice intake'
+        reason: transcript || 'Red flag symptom detected during voice intake',
+        isSample: Boolean(isSample)
       });
     }
-  }, [urgent, assignedToken, transcript, onUrgentAlert]);
+  }, [urgent, assignedToken, transcript, isSample, onUrgentAlert]);
 
   // Sync finalized voice turns to backend session API when authenticated and online
   useEffect(() => {
@@ -66,23 +75,25 @@ export function PatientVoiceScreen({
     submitVoiceTurn(sessionIdRef.current, lastFinalTurn.text, lastFinalTurn.confidence || 0.92).catch(() => {});
   }, [lastFinalTurn, isOffline]);
 
-  const handleConsentAccept = async () => {
+  // Call start() synchronously inside click user gesture; run session/consent network sync in background
+  const handleConsentAccept = () => {
     setConsentGiven(true);
+    start(isSample ? sampleKey : undefined);
+
     const { token } = getAuthSession();
     const online = typeof navigator === 'undefined' ? true : navigator.onLine;
-    if (token && online && !isOffline) {
-      try {
-        if (!sessionIdRef.current) {
-          const created = await createSession(language);
-          sessionIdRef.current = created.sessionId;
-          setAssignedToken(created.tokenNumber);
-        }
-        await recordConsent(sessionIdRef.current, true);
-      } catch {
-        // Offline / local fallback continues smoothly
-      }
+    if (token && online) {
+      Promise.resolve()
+        .then(async () => {
+          if (!sessionIdRef.current) {
+            const created = await createSession(language, Boolean(isSample));
+            sessionIdRef.current = created.sessionId;
+            setAssignedToken(created.tokenNumber);
+          }
+          await recordConsent(sessionIdRef.current, true);
+        })
+        .catch(() => {});
     }
-    start(isSample ? sampleKey : undefined);
   };
 
   const handleMicToggle = () => {
@@ -115,11 +126,13 @@ export function PatientVoiceScreen({
       medicinesTaken: 'None reported',
       existingIllnesses: 'None reported',
       isUrgent: urgent,
+      isSample: Boolean(isSample),
       intakeLanguage: language,
       timestamp: new Date().toLocaleTimeString()
     };
     onComplete?.({
       ...finalSummary,
+      isSample: Boolean(isSample),
       sessionId: sessionIdRef.current,
       tokenNumber: assignedToken,
       timestamp: new Date().toLocaleTimeString()
@@ -128,10 +141,26 @@ export function PatientVoiceScreen({
 
   return (
     <div style={{ maxWidth: '680px', margin: '0 auto', padding: '1.25rem', fontFamily: TYPE_SCALE.fontFamily }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-        <span style={{ fontSize: '1rem', fontWeight: '800', color: COLORS.primary }}>
-          Aarogya Vani ({language === 'ta' ? 'தமிழ்' : 'हिन्दी'}) • Token #{assignedToken}
-        </span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '0.5rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: '1rem', fontWeight: '800', color: COLORS.primary }}>
+            Aarogya Vani ({language === 'ta' ? 'தமிழ்' : 'हिन्दी'}) • Token #{assignedToken}
+          </span>
+          {isSample && (
+            <span
+              style={{
+                backgroundColor: COLORS.warning,
+                color: '#FFFFFF',
+                padding: '0.2rem 0.6rem',
+                borderRadius: '9999px',
+                fontSize: '0.8rem',
+                fontWeight: '800'
+              }}
+            >
+              SAMPLE DATA
+            </span>
+          )}
+        </div>
         <Button variant="secondary" size="lg" onClick={onBackToNurse}>
           Nurse Control
         </Button>
@@ -140,7 +169,12 @@ export function PatientVoiceScreen({
       {/* 1. Patient Consent Screen */}
       {!consentGiven && (
         <Card elevation={2} title={language === 'ta' ? 'அனுமதி மற்றும் தகவல் (Consent)' : 'सहमति एवं सूचना (Consent)'}>
-          <StatusBanner status={isOffline ? 'offline' : 'idle'} isOffline={isOffline} />
+          {isSample && (
+            <StatusBanner status="offline" message="SAMPLE DATA — This will run a scripted sample patient, not real speech." />
+          )}
+          {!isSample && isOffline && (
+            <StatusBanner status="offline" isOffline={true} message="Offline — Live speech recognition requires internet; nurse typing fallback will be available." />
+          )}
           <p style={{ fontSize: '1.15rem', color: COLORS.textPrimary, lineHeight: 1.55, margin: '0 0 1rem 0', fontWeight: '600' }}>
             {language === 'ta'
               ? 'இது அறிகுறிகளைப் பதிவு செய்யும் உதவி மட்டுமே; மருத்துவ ஆலோசனையோ சிகிச்சையோ அல்ல.'
@@ -153,7 +187,7 @@ export function PatientVoiceScreen({
           <KeyButton
             tone="yes"
             fullWidth={true}
-            subLabel={language === 'ta' ? 'I agree — Start speaking' : 'I agree — बोलना शुरू करें'}
+            subLabel={isSample ? 'Start sample patient flow' : (language === 'ta' ? 'I agree — Start speaking' : 'I agree — बोलना शुरू करें')}
             onClick={handleConsentAccept}
           >
             {language === 'ta' ? 'சம்மதம் (I Agree)' : 'सहमत हूँ (I Agree)'}
@@ -182,8 +216,12 @@ export function PatientVoiceScreen({
       {/* 3. Read-back Confirmation Screen */}
       {consentGiven && !urgent && status === 'confirming' && (
         <Card elevation={2} title={language === 'ta' ? 'விவரங்களை உறுதிப்படுத்தவும்' : 'जानकारी की पुष्टि करें'}>
-          <StatusBanner status="confirming" isOffline={isOffline} />
-          <p style={{ fontSize: '1.25rem', color: COLORS.textPrimary, lineHeight: 1.55, margin: '0 0 1.25rem 0', fontWeight: '600' }}>
+          <StatusBanner
+            status="confirming"
+            message={isSample ? 'SAMPLE DATA — Confirm sample summary' : undefined}
+            isOffline={isOffline}
+          />
+          <p style={{ fontSize: '1.35rem', color: COLORS.textPrimary, lineHeight: 1.55, margin: '0 0 1.25rem 0', fontWeight: '700' }}>
             {readback?.spokenText || (language === 'ta' ? 'இந்த விவரங்கள் சரியானவையா?' : 'क्या यह जानकारी सही है?')}
           </p>
 
@@ -209,7 +247,10 @@ export function PatientVoiceScreen({
       {/* 4. Thank-You Screen with Token Number */}
       {consentGiven && !urgent && status === 'done' && (
         <Card elevation={2} title={language === 'ta' ? 'நன்றி (Thank You)' : 'धन्यवाद (Thank You)'}>
-          <StatusBanner status="done" message="Your intake summary has been saved for the doctor." />
+          <StatusBanner
+            status="done"
+            message={isSample ? 'SAMPLE DATA saved for preview.' : 'Your intake summary has been saved for the doctor.'}
+          />
           <div
             style={{
               backgroundColor: COLORS.bgInset,
@@ -242,19 +283,38 @@ export function PatientVoiceScreen({
       {/* 5. Active Listening / Follow-up Question Screen */}
       {consentGiven && !urgent && status !== 'confirming' && status !== 'done' && (
         <Card elevation={2}>
-          <StatusBanner status={status} message={errorMessage || undefined} isOffline={isOffline} />
+          <StatusBanner
+            status={status}
+            message={errorMessage || (isSample ? 'SAMPLE DATA — running scripted sample patient' : undefined)}
+            isOffline={isOffline && !isSample}
+          />
 
           {status === 'unsupported' && (
             <div style={{ marginBottom: '1rem' }}>
               <Button variant="warning" size="lg" fullWidth={true} onClick={() => start('hindiFever')}>
-                Try a sample patient (Offline Scripted Flow)
+                Try a sample patient (Scripted Demo)
               </Button>
             </div>
           )}
 
-          <div style={{ textAlign: 'center', margin: '0.5rem 0 1rem 0' }}>
-            <h2 style={{ fontSize: '1.45rem', color: COLORS.textPrimary, lineHeight: 1.45, margin: 0, fontWeight: '800' }}>
-              {currentQuestion?.text}
+          {/* Large high-contrast question prompt (extra prominent in text-only fallback when no TTS voice exists) */}
+          <div
+            style={{
+              textAlign: 'center',
+              margin: '0.5rem 0 1rem 0',
+              padding: !hasVoice || textFallback ? '1rem' : '0',
+              backgroundColor: !hasVoice || textFallback ? COLORS.bgInset : 'transparent',
+              borderRadius: '12px',
+              border: !hasVoice || textFallback ? `2px solid ${COLORS.primary}` : 'none'
+            }}
+          >
+            {(!hasVoice || textFallback) && (
+              <span style={{ display: 'block', fontSize: '0.85rem', fontWeight: '800', color: COLORS.primary, marginBottom: '0.35rem' }}>
+                Text-only prompt (no {language === 'ta' ? 'ta-IN' : 'hi-IN'} voice installed)
+              </span>
+            )}
+            <h2 style={{ fontSize: !hasVoice || textFallback ? '1.75rem' : '1.45rem', color: COLORS.textPrimary, lineHeight: 1.45, margin: 0, fontWeight: '800' }}>
+              {textFallback || currentQuestion?.text}
             </h2>
           </div>
 
@@ -264,26 +324,52 @@ export function PatientVoiceScreen({
             label={language === 'ta' ? 'பேச அழுத்தவும்' : 'बोलने के लिए दबाएं'}
           />
 
+          {/* Live Interim Transcript + Final "I heard" line */}
           <div
             aria-label="Live patient transcript"
             style={{
               backgroundColor: COLORS.bgInset,
               padding: '1rem',
               borderRadius: '12px',
-              minHeight: '72px',
+              minHeight: '84px',
               marginTop: '1rem',
               border: `1px solid ${COLORS.borderCard}`
             }}
           >
             <span style={{ fontSize: '0.85rem', color: COLORS.textSecondary, display: 'block', marginBottom: '0.25rem', fontWeight: '700' }}>
-              {language === 'ta' ? 'நேரடி உரை (Live Transcript):' : 'लाइव ट्रांसक्रिप्ट (Live Transcript):'}
+              {language === 'ta' ? 'நேரடி உரை (Live Interim):' : 'लाइव आवाज़ (Live Interim):'}
             </span>
-            <span style={{ fontSize: '1.15rem', color: COLORS.textPrimary, fontWeight: '600' }}>
-              {transcript || '...'}
+            <span style={{ fontSize: '1.15rem', color: interimTranscript ? COLORS.primary : COLORS.textSecondary, fontWeight: '600', display: 'block', marginBottom: '0.5rem' }}>
+              {interimTranscript || (status === 'listening' ? '...' : '—')}
             </span>
+
+            {lastHeard && (
+              <div style={{ paddingTop: '0.5rem', borderTop: `1px dashed ${COLORS.borderCard}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '1rem', color: COLORS.textPrimary, fontWeight: '700' }}>
+                  I heard: &ldquo;{lastHeard}&rdquo;
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTypedInput(lastHeard)}
+                  style={{
+                    minHeight: '36px',
+                    padding: '0.25rem 0.65rem',
+                    borderRadius: '8px',
+                    border: `1px solid ${COLORS.borderCard}`,
+                    backgroundColor: '#FFFFFF',
+                    color: COLORS.primary,
+                    fontWeight: '700',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Edit / Correct
+                </button>
+              </div>
+            )}
           </div>
 
-          {nurseAssistMode && (
+          {/* Nurse-Assisted Typing Fallback (REAL mode error, 2 failures, or editing "I heard") */}
+          {!isSample && (nurseAssistMode || status === 'error' || typedInput) && (
             <div style={{ marginTop: '1.25rem', padding: '1rem', backgroundColor: COLORS.warningBg, borderRadius: '12px', border: `2px solid ${COLORS.warning}` }}>
               <label htmlFor="nurse-assist-input" style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '800', color: COLORS.warningLip }}>
                 Nurse-Assisted Typing Fallback:
@@ -294,7 +380,7 @@ export function PatientVoiceScreen({
                   type="text"
                   value={typedInput}
                   onChange={(e) => setTypedInput(e.target.value)}
-                  placeholder="Nurse types patient response..."
+                  placeholder="Nurse types or corrects patient response..."
                   style={{ flex: 1, minWidth: '200px', minHeight: '56px', padding: '0.75rem', borderRadius: '10px', border: `2px solid ${COLORS.warning}`, fontSize: '1rem' }}
                 />
                 <Button
@@ -325,6 +411,35 @@ export function PatientVoiceScreen({
             </div>
           )}
         </Card>
+      )}
+
+      {/* Optional Debug Panel (?debug=1) */}
+      {showDebug && (
+        <section
+          aria-label="Voice Debug Panel"
+          style={{
+            marginTop: '1rem',
+            padding: '1rem',
+            backgroundColor: '#FFFFFF',
+            borderRadius: '12px',
+            border: `2px dashed ${COLORS.borderCard}`,
+            fontSize: '0.85rem',
+            color: COLORS.textPrimary
+          }}
+        >
+          <strong style={{ display: 'block', marginBottom: '0.5rem' }}>Voice Debug Panel (?debug=1)</strong>
+          <ul style={{ margin: 0, paddingLeft: '1.25rem', lineHeight: 1.6 }}>
+            <li><strong>Engine:</strong> {debugInfo.engine}</li>
+            <li><strong>Lang in use:</strong> {debugInfo.lang}</li>
+            <li><strong>SpeechRecognition support:</strong> {String(debugInfo.speechSupported)}</li>
+            <li><strong>navigator.onLine:</strong> {String(debugInfo.online)}</li>
+            <li><strong>Last recognition error:</strong> {debugInfo.lastError}</li>
+            <li><strong>Last transcript:</strong> {debugInfo.lastTranscript || '(none)'} (confidence: {debugInfo.lastConfidence ?? 'n/a'})</li>
+            <li><strong>TTS speaking:</strong> {String(debugInfo.isSpeaking)}</li>
+            <li><strong>TTS voices for {debugInfo.lang}:</strong> {debugInfo.voicesForLangCount} (selected: {debugInfo.selectedVoiceName})</li>
+            <li><strong>Browser:</strong> {debugInfo.browser}</li>
+          </ul>
+        </section>
       )}
     </div>
   );

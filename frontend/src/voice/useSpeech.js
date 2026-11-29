@@ -16,8 +16,7 @@ export function useSpeech({ language = 'hi', onResult, onLowConfidence, onSilenc
     onResult,
     onLowConfidence,
     onSilenceTimeout,
-    onError,
-    onOfflineDetected: () => setIsOfflineMode(true)
+    onError
   });
 
   useEffect(() => {

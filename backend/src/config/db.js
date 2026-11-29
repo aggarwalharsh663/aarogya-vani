@@ -58,7 +58,7 @@ async function query(text, params = []) {
   const normalized = text.trim();
 
   // DDL
-  if (normalized.startsWith('CREATE TABLE') || normalized.startsWith('CREATE INDEX')) {
+  if (normalized.startsWith('CREATE TABLE') || normalized.startsWith('CREATE INDEX') || normalized.startsWith('ALTER TABLE')) {
     return { rows: [], rowCount: 0 };
   }
 
@@ -101,13 +101,15 @@ async function query(text, params = []) {
 
   if (normalized.includes('INSERT INTO sessions')) {
     const id = `ses-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const nurseId = params.length === 3 ? params[2] : params[4];
+    const nurseId = params.length <= 4 ? params[2] : params[4];
+    const isSample = params.length >= 4 ? params[3] === true : false;
     const session = {
       id,
       token_number: params[0],
       language: params[1] || 'hi',
       status: 'active',
       is_urgent: false,
+      is_sample: isSample,
       nurse_id: nurseId,
       created_at: new Date(),
       updated_at: new Date()
@@ -201,7 +203,8 @@ async function query(text, params = []) {
         rows: [{
           ...found,
           intake_language: matchSession ? matchSession.language : 'hi',
-          session_status: matchSession ? matchSession.status : 'active'
+          session_status: matchSession ? matchSession.status : 'active',
+          is_sample: Boolean(matchSession?.is_sample)
         }],
         rowCount: 1
       };
@@ -274,7 +277,8 @@ async function query(text, params = []) {
           encrypted_history: s.encrypted_history,
           created_at: s.created_at,
           intake_language: matchingSession ? matchingSession.language : 'hi',
-          session_status: matchingSession ? matchingSession.status : 'active'
+          session_status: matchingSession ? matchingSession.status : 'active',
+          is_sample: Boolean(matchingSession?.is_sample)
         };
       });
     return { rows: sorted, rowCount: sorted.length };

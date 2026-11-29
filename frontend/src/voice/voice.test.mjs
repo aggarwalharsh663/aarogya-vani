@@ -1,5 +1,7 @@
 // Automated tests for /frontend/src/voice using mocked Web Speech API & OfflineSpeechEngine
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   createSpeechRecognitionController,
   SILENCE_TIMEOUT_MS
@@ -7,6 +9,7 @@ import {
 import {
   createSpeechSynthesisController,
   selectVoiceForLanguage,
+  countVoicesForLanguage,
   DEFAULT_SPEECH_RATE
 } from './useSpeechSynthesis.js';
 import { OfflineSpeechEngine } from './offlineEngine.js';
@@ -154,23 +157,21 @@ await runTest('VHOOK-04: Mic denial (not-allowed) emits clear localized message'
   ctrl.destroy();
 });
 
-await runTest('VHOOK-05: Network error sets offline mode and returns clear offline notice', async () => {
+await runTest('VHOOK-05: Network error returns bilingual error notice and REAL mode never switches to sample', async () => {
   const MockSR = createMockSpeechRecognitionClass();
-  let offlineDetected = false;
   let errPayload = null;
 
   const ctrl = createSpeechRecognitionController({
     language: 'ta',
     getSpeechRecognition: () => MockSR,
-    onOfflineDetected: () => { offlineDetected = true; },
     onError: (code, count, msg) => { errPayload = { code, count, msg }; }
   });
 
   ctrl.start();
   MockSR.lastInstance.emitError('network');
-  assert.equal(offlineDetected, true);
   assert.equal(errPayload.code, 'network');
-  assert.ok(errPayload.msg.includes('ஆஃப்லைன்'));
+  assert.ok(errPayload.msg.includes('இணையம்') && errPayload.msg.includes('Nurse:'));
+  assert.equal(errPayload.msg.includes('ஆஃப்லைன்'), false, 'REAL mode must not say Offline demo mode active');
   ctrl.destroy();
 });
 
@@ -352,6 +353,55 @@ await runTest('VHOOK-14: Empty transcript with confidence=0 still triggers lowCo
   ctrl.start();
   MockSR.lastInstance.emitResult('   ', 0, true);
   assert.ok(lowConfMsg && lowConfMsg.includes('माइक के थोड़ा पास'));
+  ctrl.destroy();
+});
+
+await runTest('VHOOK-15: Every SpeechRecognition error code emits bilingual message and REAL mode never falls back to sample engine', async () => {
+  const codes = ['network', 'not-allowed', 'service-not-allowed', 'audio-capture', 'no-speech'];
+  for (const code of codes) {
+    const MockSR = createMockSpeechRecognitionClass();
+    let lastErr = null;
+    const ctrl = createSpeechRecognitionController({
+      language: 'hi',
+      getSpeechRecognition: () => MockSR,
+      onError: (c, count, msg) => { lastErr = { c, count, msg }; }
+    });
+    ctrl.start();
+    MockSR.lastInstance.emitError(code);
+    if (code === 'no-speech') {
+      // Repeat no-speech to hit repeated threshold
+      ctrl.start();
+      MockSR.lastInstance.emitError(code);
+    }
+    assert.equal(lastErr.c, code);
+    assert.ok(lastErr.msg.includes('Nurse:'), `Expected English nurse guidance for ${code}`);
+    ctrl.destroy();
+  }
+
+  // Verify useVoiceSession REAL mode never invokes OfflineSpeechEngine on recognition errors
+  const hookSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/voice/useVoiceSession.js'), 'utf8');
+  assert.ok(hookSrc.includes('POST_TTS_LISTEN_DELAY_MS = 320'));
+  assert.equal(/if\s*\(\s*errCode\s*===\s*['"]network['"]\s*\)[\s\S]{0,200}OfflineSpeechEngine/.test(hookSrc), false);
+});
+
+await runTest('VHOOK-16: Prevent double-start when active and never double-fire silence timeout after onerror', async () => {
+  const MockSR = createMockSpeechRecognitionClass();
+  let silenceCalls = 0;
+  const ctrl = createSpeechRecognitionController({
+    language: 'hi',
+    getSpeechRecognition: () => MockSR,
+    onSilenceTimeout: () => { silenceCalls++; },
+    onError: () => {}
+  });
+
+  assert.equal(ctrl.start(), true);
+  assert.equal(ctrl.start(), false, 'Second start while active must return false');
+  MockSR.lastInstance.emitError('audio-capture');
+  MockSR.lastInstance.onend?.();
+  assert.equal(silenceCalls, 0, 'onend right after onerror must not also fire onSilenceTimeout');
+  assert.equal(MockSR.lastInstance.continuous, false);
+  assert.equal(MockSR.lastInstance.interimResults, true);
+  assert.equal(countVoicesForLanguage([{ lang: 'hi-IN' }, { lang: 'en-US' }], 'hi'), 1);
   ctrl.destroy();
 });
 

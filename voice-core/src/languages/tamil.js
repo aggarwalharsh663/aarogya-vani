@@ -12,11 +12,15 @@ module.exports = {
   confirmNo: 'இல்லை',
   repromptSilence: 'உங்களால் கேட்க முடிகிறதா? உங்களுக்கு என்ன சிரமம் என்று கூறுங்கள்.',
   lowConfidence: 'சரியாகக் கேட்கவில்லை. மைக்கிற்கு அருகில் வந்து மீண்டும் கூறவும்.',
-  twoFailuresSwitch: 'குரல் பதிவில் சிரமம் உள்ளது. செவிலியர் உங்களுக்கு உதவுவார்.',
+  twoFailuresSwitch: 'குரல் பதிவில் சிரமம் உள்ளது. செவிலியர் உங்களுக்கு உதவுவார். (Nurse: Speech recognition failed twice — please type patient response below.)',
   rephraseYesNo: 'தெளிவாகப் புரியவில்லை. தயவுசெய்து ஆம் அல்லது இல்லை என்று சொல்லவும், அல்லது கீழே உள்ள பொத்தானை அழுத்தவும்.',
   askCorrection: 'என்ன தவறாக உள்ளது? எதை மாற்ற வேண்டும் என்று கூறுங்கள்.',
-  micDenied: 'மைக் அனுமதி கிடைக்கவில்லை. செவிலியர் தட்டச்சு செய்து உதவுவார்.',
-  offlineNotice: 'இணையம் இல்லை. ஆஃப்லைன் முறை இயக்கத்தில் உள்ளது.',
+  micDenied: 'மைக் அனுமதி கிடைக்கவில்லை. செவிலியர் தட்டச்சு செய்து உதவுவார். (Nurse: Microphone permission denied — please type patient response below.)',
+  networkError: 'இணையம் அல்லது குரல் சேவை இணைப்பு கிடைக்கவில்லை. செவிலியர் தட்டச்சு செய்து உதவுவார். (Nurse: Speech recognition network error — please type patient response below.)',
+  serviceNotAllowed: 'உலாவியில் குரல் சேவை அனுமதிக்கப்படவில்லை. செவிலியர் தட்டச்சு செய்து உதவுவார். (Nurse: Speech service not allowed — please type patient response below.)',
+  audioCaptureError: 'மைக்ரோஃபோன் சத்தம் கேட்கவில்லை. செவிலியர் தட்டச்சு செய்து உதவுவார். (Nurse: No microphone audio detected — please check mic or type below.)',
+  noSpeechFallback: 'குரல் எதுவும் கேட்கவில்லை. செவிலியர் தட்டச்சு செய்து உதவுவார். (Nurse: Repeated no-speech — please type patient response below.)',
+  offlineNotice: 'இணையம் இல்லை. நேரடி குரல் பதிவு இயங்காது — செவிலியர் தட்டச்சு செய்து உதவுவார். (Nurse: Offline — live SpeechRecognition unavailable, please type below.)',
   yesWords: [
     'ஆம்', 'ஆமாம்', 'ஆமா', 'சரி', 'சரிதான்', 'உண்மை',
     'aam', 'aama', 'aamam', 'ama', 'sari', 'seri', 'yes', 'yeah', 'yep', 'ok', 'okay', 'correct'
@@ -91,8 +95,14 @@ module.exports = {
       shortText: 'பழைய நோய்கள்'
     }
   ],
-  formatReadback: (s) =>
-    `நீங்கள் கூறியது: முக்கிய பிரச்சனை ${s.chiefComplaint}. கால அளவு ${s.duration}. ` +
-    `தீவிரம் ${s.severity}. இடம் ${s.bodyLocation}. ` +
-    `மருந்துகள் ${s.medicinesTaken}. இந்த விவரங்கள் சரியானவையா?`
+  formatReadback: (s) => {
+    const parts = [];
+    if (s.complaint) parts.push(`பிரச்சனை ${s.complaint}`);
+    if (s.duration) parts.push(`காலம் ${s.duration}`);
+    if (s.severity) parts.push(`அளவு ${s.severity}`);
+    if (s.bodyLocation) parts.push(`இடம் ${s.bodyLocation}`);
+    if (s.medicinesTaken) parts.push(`மருந்து ${s.medicinesTaken}`);
+    const body = parts.length > 0 ? parts.join(', ') : 'விவரங்கள் பதிவு செய்யப்பட்டுள்ளன';
+    return `நீங்கள் கூறியது: ${body}. இந்த விவரங்கள் சரியானவையா?`.replace(/\.+/g, '.');
+  }
 };

@@ -19,7 +19,7 @@ function validateLoginBody(req, res, next) {
 }
 
 function validateSessionCreate(req, res, next) {
-  const { language } = req.body;
+  const { language, isSample } = req.body;
   if (!language || typeof language !== 'string') {
     return res.status(400).json({ error: 'Validation Error: language code is required (e.g. "hi" or "ta")' });
   }
@@ -27,7 +27,11 @@ function validateSessionCreate(req, res, next) {
   if (!['hi', 'ta', 'te', 'bn', 'mr'].includes(cleanLang)) {
     return res.status(400).json({ error: 'Validation Error: Unsupported language. Supported: "hi" (Hindi), "ta" (Tamil)' });
   }
+  if (isSample !== undefined && typeof isSample !== 'boolean') {
+    return res.status(400).json({ error: 'Validation Error: isSample must be a boolean' });
+  }
   req.body.language = cleanLang;
+  req.body.isSample = Boolean(isSample);
   next();
 }
 

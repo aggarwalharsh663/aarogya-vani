@@ -80,7 +80,14 @@ export class OfflineSpeechEngine {
     return this.flow.steps[this.currentStep] || null;
   }
 
-  simulateNextResponse() {
+  simulateNextResponse(questionId) {
+    if (questionId) {
+      const idx = this.flow.steps.findIndex(s => s.questionId === questionId);
+      if (idx >= 0) {
+        this.currentStep = Math.max(this.currentStep, idx + 1);
+        return this.flow.steps[idx];
+      }
+    }
     if (this.currentStep >= this.flow.steps.length) {
       return null;
     }

@@ -60,16 +60,16 @@ function normalizeTranscriptForRedFlags(text) {
  * Starts a new intake session (Nurse role only)
  */
 router.post('/', verifyToken, requireRole(['nurse', 'admin']), validateSessionCreate, async (req, res) => {
-  const { language } = req.body;
+  const { language, isSample } = req.body;
   const nurseId = req.user.id;
   const tokenNumber = await generateNextToken();
 
   try {
     const result = await query(
-      `INSERT INTO sessions (token_number, language, status, is_urgent, nurse_id)
-       VALUES ($1, $2, 'active', FALSE, $3)
-       RETURNING id, token_number, language, status, created_at;`,
-      [tokenNumber, language, nurseId]
+      `INSERT INTO sessions (token_number, language, status, is_urgent, nurse_id, is_sample)
+       VALUES ($1, $2, 'active', FALSE, $3, $4)
+       RETURNING id, token_number, language, status, is_sample, created_at;`,
+      [tokenNumber, language, nurseId, Boolean(isSample)]
     );
 
     const session = result.rows[0];
@@ -78,6 +78,7 @@ router.post('/', verifyToken, requireRole(['nurse', 'admin']), validateSessionCr
       tokenNumber: session.token_number,
       language: session.language,
       status: session.status,
+      isSample: Boolean(session.is_sample),
       createdAt: session.created_at
     });
   } catch (err) {
@@ -233,7 +234,8 @@ router.post('/:id/summary', verifyToken, checkSessionAccess, async (req, res) =>
       language,
       extractedState,
       tokenNumber: session.token_number,
-      patientId: `pat-${sessionId.slice(0, 8)}`
+      patientId: `pat-${sessionId.slice(0, 8)}`,
+      isSample: Boolean(session.is_sample)
     });
 
     // Save summary with encrypted fields at rest
