@@ -1,39 +1,47 @@
 import React from 'react';
+import { COLORS, ELEVATION, TYPE_SCALE } from './tokens';
 
-export function Card({ children, title, isUrgent = false, className = '' }) {
+export function Card({ children, title, isUrgent = false, elevation = 2, className = '' }) {
+  const shadow = ELEVATION[elevation] || ELEVATION[2];
+
   return (
-    <div
+    <section
       style={{
-        backgroundColor: '#ffffff',
-        borderRadius: '16px',
+        backgroundColor: isUrgent ? COLORS.dangerBg : COLORS.bgCard,
+        borderRadius: '18px',
         padding: '1.5rem',
-        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.05)',
-        border: isUrgent ? '3px solid #dc2626' : '1px solid #e2e8f0',
-        marginBottom: '1.25rem'
+        boxShadow: shadow,
+        border: isUrgent ? `2px solid ${COLORS.danger}` : `1px solid ${COLORS.borderCard}`,
+        marginBottom: '1.25rem',
+        fontFamily: TYPE_SCALE.fontFamily
       }}
-      className={className}
+      className={`av-card-surface ${className}`.trim()}
     >
       {title && (
         <h3
           style={{
             margin: '0 0 1rem 0',
-            fontSize: '1.3rem',
-            color: isUrgent ? '#dc2626' : '#1e293b',
+            fontSize: '1.25rem',
+            fontWeight: '800',
+            color: isUrgent ? COLORS.danger : COLORS.textPrimary,
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between'
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            flexWrap: 'wrap'
           }}
         >
           <span>{title}</span>
           {isUrgent && (
             <span
               style={{
-                backgroundColor: '#fee2e2',
-                color: '#991b1b',
+                backgroundColor: COLORS.danger,
+                color: '#FFFFFF',
                 padding: '0.25rem 0.75rem',
                 borderRadius: '9999px',
                 fontSize: '0.85rem',
-                fontWeight: '800'
+                fontWeight: '800',
+                letterSpacing: '0.03em'
               }}
             >
               URGENT / आपातकालीन
@@ -42,6 +50,6 @@ export function Card({ children, title, isUrgent = false, className = '' }) {
         </h3>
       )}
       {children}
-    </div>
+    </section>
   );
 }

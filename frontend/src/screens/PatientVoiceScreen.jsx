@@ -1,200 +1,269 @@
 import React, { useState, useEffect } from 'react';
-import { Button, MicButton, Card } from '../ui';
-import { useSpeech } from '../voice/useSpeech';
+import { Button, KeyButton, Card, StatusBanner, MicOrb3D, COLORS, TYPE_SCALE } from '../ui';
+import { useVoiceSession } from '../voice/useVoiceSession';
 
-export function PatientVoiceScreen({ language = 'hi', isSample = false, sampleKey = 'hindiFever', onComplete, onUrgentAlert, onBackToNurse }) {
-  const [currentPrompt, setCurrentPrompt] = useState(
-    language === 'ta'
-      ? 'வணக்கம். உங்களுக்கு என்ன பிரச்சனை அல்லது உடல் உபாதை என்று கூறுங்கள்.'
-      : 'नमस्ते। मुझे बताइए कि आपको क्या परेशानी हो रही है?'
-  );
-  const [liveTranscript, setLiveTranscript] = useState('');
-  const [questionCount, setQuestionCount] = useState(1);
-  const [isUrgent, setIsUrgent] = useState(false);
-  const [urgentText, setUrgentText] = useState('');
-  const [showTypingFallback, setShowTypingFallback] = useState(false);
+export function PatientVoiceScreen({
+  language = 'hi',
+  isSample = false,
+  sampleKey = 'hindiFever',
+  onComplete,
+  onUrgentAlert,
+  onBackToNurse
+}) {
+  const [consentGiven, setConsentGiven] = useState(false);
   const [typedInput, setTypedInput] = useState('');
-  const [summaryState, setSummaryState] = useState(null);
+  const [assignedToken] = useState(() => `A-${Math.floor(102 + Math.random() * 89)}`);
 
   const {
-    isListening,
+    status,
     transcript,
-    failureCount,
-    startListening,
-    stopListening,
-    speakText,
-    enableOfflineMode
-  } = useSpeech({
-    language,
-    onResult: (text, confidence) => {
-      handlePatientSpeech(text);
-    },
-    onSilenceTimeout: () => {
-      const silenceReprompt = language === 'ta'
-        ? 'உங்களால் கேட்க முடிகிறதா? உங்களுக்கு என்ன சிரமம் என்று கூறுங்கள்.'
-        : 'क्या आप सुन पा रहे हैं? कृपया बताएं कि आपको क्या तकलीफ है।';
-      speakText(silenceReprompt, language);
-    },
-    onError: (err, count) => {
-      if (count >= 2) {
-        setShowTypingFallback(true);
-      }
-    }
-  });
+    currentQuestion,
+    urgent,
+    summary,
+    readback,
+    errorMessage,
+    isOffline,
+    nurseAssistMode,
+    start,
+    stop,
+    answerYesNo,
+    submitTyped,
+    correctTranscript
+  } = useVoiceSession(language);
 
   useEffect(() => {
-    if (isSample) {
-      enableOfflineMode(sampleKey);
+    if (urgent && onUrgentAlert) {
+      onUrgentAlert({
+        tokenNumber: assignedToken,
+        reason: transcript || 'Red flag symptom detected during voice intake'
+      });
     }
-    // Speak greeting aloud
-    speakText(currentPrompt, language);
-  }, []);
+  }, [urgent, assignedToken, transcript, onUrgentAlert]);
 
-  const handlePatientSpeech = (text) => {
-    setLiveTranscript(text);
+  const handleConsentAccept = () => {
+    setConsentGiven(true);
+    start(isSample ? sampleKey : undefined);
+  };
 
-    // Simple Red-flag detection for UI
-    const lower = text.toLowerCase();
-    const isRedFlag = /chest|chhati|seene|nenju|breathing|saans|moochu|faint|behosh|bleeding|khoon/.test(lower);
-
-    if (isRedFlag && /pain|dard|vali|sweat|pasina|takleef|gir|blood|heavy/.test(lower)) {
-      setIsUrgent(true);
-      const alertMsg = language === 'ta'
-        ? 'தயவுசெய்து உடனடியாக செவிலியரிடம் (Nurse) தெரிவியுங்கள்.'
-        : 'कृपया तुरंत नर्स को बताएं। यह आपातकालीन लक्षण हो सकता है।';
-      setUrgentText(alertMsg);
-      speakText(alertMsg, language);
-      if (onUrgentAlert) {
-        onUrgentAlert({ reason: text, tokenNumber: 'A-102' });
-      }
-      return;
-    }
-
-    if (questionCount < 4) {
-      const nextQ = language === 'ta'
-        ? 'இந்த சிரமம் எத்தனை நாட்களாக உள்ளது?'
-        : 'यह तकलीफ कितने दिनों या घंटों से है?';
-      setCurrentPrompt(nextQ);
-      setQuestionCount(prev => prev + 1);
-      speakText(nextQ, language);
+  const handleMicToggle = () => {
+    if (status === 'listening') {
+      stop();
     } else {
-      // Build summary confirmation
-      const summary = {
-        tokenNumber: 'A-101',
-        chiefComplaint: text,
-        duration: '2 days',
-        severity: 'Moderate',
-        language
-      };
-      setSummaryState(summary);
-      const confirmReadback = language === 'ta'
-        ? 'நீங்கள் கூறிய விவரங்கள் சரியானவையா என்று உறுதிப்படுத்தவும்.'
-        : 'आपने जो जानकारी दी है, क्या यह सही है? कृपया पुष्टि करें।';
-      speakText(confirmReadback, language);
+      start(isSample ? sampleKey : undefined);
     }
   };
 
+  const handleFinalSave = () => {
+    const finalSummary = summary || {
+      tokenNumber: assignedToken,
+      chiefComplaint: transcript || 'Symptom intake recorded',
+      duration: 'Not specified',
+      severity: 'Not specified',
+      bodyLocation: 'Not specified',
+      medicinesTaken: 'None reported',
+      existingIllnesses: 'None reported',
+      isUrgent: urgent,
+      intakeLanguage: language,
+      timestamp: new Date().toLocaleTimeString()
+    };
+    onComplete?.({ ...finalSummary, tokenNumber: assignedToken, timestamp: new Date().toLocaleTimeString() });
+  };
+
   return (
-    <div style={{ maxWidth: '650px', margin: '0 auto', padding: '1.5rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '1rem' }}>
-        <span style={{ fontSize: '1rem', fontWeight: 'bold', color: '#0284c7' }}>
-          Aarogya Vani Intake ({language === 'ta' ? 'தமிழ்' : 'हिन्दी'})
+    <div style={{ maxWidth: '680px', margin: '0 auto', padding: '1.25rem', fontFamily: TYPE_SCALE.fontFamily }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+        <span style={{ fontSize: '1rem', fontWeight: '800', color: COLORS.primary }}>
+          Aarogya Vani ({language === 'ta' ? 'தமிழ்' : 'हिन्दी'})
         </span>
-        <button
-          onClick={onBackToNurse}
-          style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', textDecoration: 'underline' }}
-        >
+        <Button variant="secondary" size="lg" onClick={onBackToNurse}>
           Nurse Control
-        </button>
+        </Button>
       </div>
 
-      {isUrgent ? (
-        <Card isUrgent={true} title="EMERGENCY ALERT / आपातकालीन">
-          <p style={{ fontSize: '1.4rem', fontWeight: 'bold', color: '#b91c1c', margin: '1rem 0' }}>
-            {urgentText}
+      {/* 1. Patient Consent Screen (Intake notice + Chrome speech privacy notice) */}
+      {!consentGiven && (
+        <Card elevation={2} title={language === 'ta' ? 'அனுமதி மற்றும் தகவல் (Consent)' : 'सहमति एवं सूचना (Consent)'}>
+          <StatusBanner status={isOffline ? 'offline' : 'idle'} isOffline={isOffline} />
+          <p style={{ fontSize: '1.15rem', color: COLORS.textPrimary, lineHeight: 1.55, margin: '0 0 1rem 0', fontWeight: '600' }}>
+            {language === 'ta'
+              ? 'இது அறிகுறிகளைப் பதிவு செய்யும் உதவி மட்டுமே; மருத்துவ ஆலோசனையோ சிகிச்சையோ அல்ல.'
+              : 'यह केवल आपके लक्षण दर्ज करने की सहायता है। यह डॉक्टर की सलाह या इलाज नहीं है।'}
           </p>
-          <p style={{ fontSize: '1.1rem', color: '#334155' }}>
-            Please notify the nurse immediately. Doctor is being alerted.
+          <p style={{ fontSize: '1rem', color: COLORS.textSecondary, lineHeight: 1.5, margin: '0 0 1.25rem 0' }}>
+            This tool is for symptom intake only, not medical advice. When using live Chrome speech recognition, voice audio is sent to Google to convert speech to text.
+          </p>
+
+          <KeyButton
+            tone="yes"
+            fullWidth={true}
+            subLabel={language === 'ta' ? 'I agree — Start speaking' : 'I agree — बोलना शुरू करें'}
+            onClick={handleConsentAccept}
+          >
+            {language === 'ta' ? 'சம்மதம் (I Agree)' : 'सहमत हूँ (I Agree)'}
+          </KeyButton>
+        </Card>
+      )}
+
+      {/* 2. Urgent Red-Flag Screen */}
+      {consentGiven && (urgent || status === 'urgent') && (
+        <Card isUrgent={true} elevation={3} title="EMERGENCY ALERT / आपातकालीन">
+          <StatusBanner status="urgent" message={language === 'ta' ? 'தயவுசெய்து உடனடியாக செவிலியரிடம் தெரிவியுங்கள்.' : 'कृपया तुरंत नर्स को बताएं।'} />
+          <p style={{ fontSize: '1.35rem', fontWeight: '800', color: COLORS.danger, margin: '0.75rem 0' }}>
+            {language === 'ta'
+              ? 'தயவுசெய்து உடனடியாக செவிலியரிடம் (Nurse) தெரிவியுங்கள்.'
+              : 'कृपया तुरंत नर्स को बताएं। यह आपातकालीन लक्षण हो सकता है।'}
+          </p>
+          <p style={{ fontSize: '1.05rem', color: COLORS.textPrimary, marginBottom: '1.25rem' }}>
+            Please tell the nurse right now. Token #{assignedToken} has been marked URGENT.
           </p>
           <Button variant="danger" size="xl" fullWidth={true} onClick={onBackToNurse}>
-            Hand back to Nurse (नर्स को दें)
+            Hand Back to Nurse (नर्स को दें)
           </Button>
         </Card>
-      ) : summaryState ? (
-        <Card title="Confirm Information / पुष्टि करें">
-          <p style={{ fontSize: '1.25rem', color: '#1e293b', marginBottom: '1.5rem' }}>
-            {language === 'ta'
-              ? 'விவரங்கள்: பிரச்சனை மற்றும் அறிகுறிகள் பதிவு செய்யப்பட்டன. தகவல் சரியானதா?'
-              : 'विवरण: समस्या और लक्षण दर्ज किए गए हैं। क्या यह जानकारी सही है?'}
+      )}
+
+      {/* 3. Read-back Confirmation Screen with Large YES / NO Keys */}
+      {consentGiven && !urgent && status === 'confirming' && (
+        <Card elevation={2} title={language === 'ta' ? 'விவரங்களை உறுதிப்படுத்தவும்' : 'जानकारी की पुष्टि करें'}>
+          <StatusBanner status="confirming" isOffline={isOffline} />
+          <p style={{ fontSize: '1.25rem', color: COLORS.textPrimary, lineHeight: 1.55, margin: '0 0 1.25rem 0', fontWeight: '600' }}>
+            {readback?.spokenText || (language === 'ta' ? 'இந்த விவரங்கள் சரியானவையா?' : 'क्या यह जानकारी सही है?')}
           </p>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-            <Button
-              variant="success"
-              size="xl"
-              onClick={() => onComplete && onComplete(summaryState)}
+            <KeyButton
+              tone="yes"
+              subLabel="Confirm & Save"
+              onClick={() => answerYesNo(true)}
             >
               {language === 'ta' ? 'ஆம் (YES)' : 'हाँ (YES)'}
-            </Button>
-            <Button
-              variant="danger"
-              size="xl"
-              onClick={() => {
-                setSummaryState(null);
-                setQuestionCount(1);
-              }}
+            </KeyButton>
+            <KeyButton
+              tone="no"
+              subLabel="Change Something"
+              onClick={() => answerYesNo(false)}
             >
               {language === 'ta' ? 'இல்லை (NO)' : 'नहीं (NO)'}
+            </KeyButton>
+          </div>
+        </Card>
+      )}
+
+      {/* 4. Thank-You Screen with Token Number */}
+      {consentGiven && !urgent && status === 'done' && (
+        <Card elevation={2} title={language === 'ta' ? 'நன்றி (Thank You)' : 'धन्यवाद (Thank You)'}>
+          <StatusBanner status="done" message="Your intake summary has been saved for the doctor." />
+          <div
+            style={{
+              backgroundColor: COLORS.bgInset,
+              borderRadius: '14px',
+              padding: '1.5rem',
+              textAlign: 'center',
+              marginBottom: '1.25rem',
+              border: `2px solid ${COLORS.primary}`
+            }}
+          >
+            <div style={{ fontSize: '0.95rem', fontWeight: '700', color: COLORS.textSecondary }}>
+              {language === 'ta' ? 'உங்கள் டோக்கன் எண்' : 'आपका टोकन नंबर'} (Token Number)
+            </div>
+            <div style={{ fontSize: '2.75rem', fontWeight: '800', color: COLORS.primary, marginTop: '0.25rem' }}>
+              #{assignedToken}
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            <Button variant="primary" size="xl" fullWidth={true} onClick={handleFinalSave}>
+              View on Doctor Screen
+            </Button>
+            <Button variant="secondary" size="lg" fullWidth={true} onClick={onBackToNurse}>
+              Back to Nurse Station
             </Button>
           </div>
         </Card>
-      ) : (
-        <Card>
-          <div style={{ textAlign: 'center', margin: '1rem 0' }}>
-            <h2 style={{ fontSize: '1.5rem', color: '#1e293b', lineHeight: '1.4' }}>
-              {currentPrompt}
+      )}
+
+      {/* 5. Active Listening / Follow-up Question Screen */}
+      {consentGiven && !urgent && status !== 'confirming' && status !== 'done' && (
+        <Card elevation={2}>
+          <StatusBanner status={status} message={errorMessage || undefined} isOffline={isOffline} />
+
+          {status === 'unsupported' && (
+            <div style={{ marginBottom: '1rem' }}>
+              <Button variant="warning" size="lg" fullWidth={true} onClick={() => start('hindiFever')}>
+                Try a sample patient (Offline Scripted Flow)
+              </Button>
+            </div>
+          )}
+
+          <div style={{ textAlign: 'center', margin: '0.5rem 0 1rem 0' }}>
+            <h2 style={{ fontSize: '1.45rem', color: COLORS.textPrimary, lineHeight: 1.45, margin: 0, fontWeight: '800' }}>
+              {currentQuestion?.text}
             </h2>
           </div>
 
-          <MicButton
-            isListening={isListening}
-            onClick={isListening ? stopListening : startListening}
-            label={language === 'ta' ? 'பேச தொடவும்' : 'बोलने के लिए दबाएं'}
+          <MicOrb3D
+            status={status}
+            onClick={handleMicToggle}
+            label={language === 'ta' ? 'பேச அழுத்தவும்' : 'बोलने के लिए दबाएं'}
           />
 
-          <div style={{ backgroundColor: '#f8fafc', padding: '1rem', borderRadius: '12px', minHeight: '60px', marginTop: '1rem', border: '1px solid #e2e8f0' }}>
-            <span style={{ fontSize: '0.85rem', color: '#94a3b8', display: 'block', marginBottom: '0.25rem' }}>
-              Live Transcript (सीधा अनुवाद):
+          <div
+            aria-label="Live patient transcript"
+            style={{
+              backgroundColor: COLORS.bgInset,
+              padding: '1rem',
+              borderRadius: '12px',
+              minHeight: '72px',
+              marginTop: '1rem',
+              border: `1px solid ${COLORS.borderCard}`
+            }}
+          >
+            <span style={{ fontSize: '0.85rem', color: COLORS.textSecondary, display: 'block', marginBottom: '0.25rem', fontWeight: '700' }}>
+              {language === 'ta' ? 'நேரடி உரை (Live Transcript):' : 'लाइव ट्रांसक्रिप्ट (Live Transcript):'}
             </span>
-            <span style={{ fontSize: '1.1rem', color: '#1e293b', fontWeight: '500' }}>
-              {liveTranscript || transcript || '...'}
+            <span style={{ fontSize: '1.15rem', color: COLORS.textPrimary, fontWeight: '600' }}>
+              {transcript || '...'}
             </span>
           </div>
 
-          {showTypingFallback && (
-            <div style={{ marginTop: '1.5rem', padding: '1rem', backgroundColor: '#fef3c7', borderRadius: '12px' }}>
-              <p style={{ margin: '0 0 0.5rem 0', fontWeight: 'bold', color: '#92400e' }}>
-                Nurse-Assisted Typing Fallback (आवाज पहचान में समस्या होने पर):
-              </p>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
+          {/* Nurse-assisted typing appears ONLY after 2 failures or mic denial */}
+          {nurseAssistMode && (
+            <div style={{ marginTop: '1.25rem', padding: '1rem', backgroundColor: COLORS.warningBg, borderRadius: '12px', border: `2px solid ${COLORS.warning}` }}>
+              <label htmlFor="nurse-assist-input" style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '800', color: COLORS.warningLip }}>
+                Nurse-Assisted Typing Fallback:
+              </label>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <input
+                  id="nurse-assist-input"
                   type="text"
                   value={typedInput}
                   onChange={(e) => setTypedInput(e.target.value)}
-                  placeholder="Nurse can type patient words here..."
-                  style={{ flex: 1, padding: '0.75rem', borderRadius: '8px', border: '1px solid #d97706' }}
+                  placeholder="Nurse types patient response..."
+                  style={{ flex: 1, minWidth: '200px', minHeight: '56px', padding: '0.75rem', borderRadius: '10px', border: `2px solid ${COLORS.warning}`, fontSize: '1rem' }}
                 />
                 <Button
                   variant="primary"
-                  size="md"
+                  size="lg"
                   onClick={() => {
                     if (typedInput.trim()) {
-                      handlePatientSpeech(typedInput);
+                      submitTyped(typedInput.trim());
                       setTypedInput('');
                     }
                   }}
                 >
                   Submit
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  onClick={() => {
+                    if (typedInput.trim()) {
+                      correctTranscript(typedInput.trim());
+                      setTypedInput('');
+                    }
+                  }}
+                >
+                  Correct
                 </Button>
               </div>
             </div>
