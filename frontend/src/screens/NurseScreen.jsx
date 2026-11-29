@@ -2,7 +2,41 @@ import React, { useState } from 'react';
 import { Button, KeyButton, Card, StatusBanner, COLORS, TYPE_SCALE } from '../ui';
 import { createSession, deleteSession, getAuthSession } from './apiClient';
 
-export function NurseScreen({ onStartIntake, onViewDoctorScreen, urgentSessions = [], activeSession = null }) {
+function StatusChip({ label, tone = 'active' }) {
+  const styles = {
+    active: { bg: COLORS.marigoldBg, border: COLORS.marigold, text: COLORS.marigoldText },
+    completed: { bg: '#E5F2EC', border: COLORS.primary, text: COLORS.primary },
+    urgent: { bg: COLORS.danger, border: COLORS.dangerLip, text: '#FFFFFF' },
+    sample: { bg: COLORS.warning, border: COLORS.warningLip, text: '#FFFFFF' }
+  };
+  const s = styles[tone] || styles.active;
+  return (
+    <span
+      style={{
+        backgroundColor: s.bg,
+        color: s.text,
+        border: `1px solid ${s.border}`,
+        padding: '0.2rem 0.65rem',
+        borderRadius: '9999px',
+        fontSize: '0.78rem',
+        fontWeight: '800',
+        letterSpacing: '0.02em'
+      }}
+    >
+      {label}
+    </span>
+  );
+}
+
+export function NurseScreen({
+  user: propUser = null,
+  onStartIntake,
+  onViewDoctorScreen,
+  onLogout,
+  urgentSessions = [],
+  summaries = [],
+  activeSession = null
+}) {
   const [selectedLang, setSelectedLang] = useState('hi');
   const [isStarting, setIsStarting] = useState(false);
   const [error, setError] = useState(null);
@@ -13,7 +47,9 @@ export function NurseScreen({ onStartIntake, onViewDoctorScreen, urgentSessions 
   const [deleteMessage, setDeleteMessage] = useState(null);
   const [localSession, setLocalSession] = useState(activeSession);
 
-  const { isDemoMode, token } = getAuthSession();
+  const { isDemoMode, token, user: authUser } = getAuthSession();
+  const displayUser = propUser || authUser;
+  const nurseName = displayUser?.name || 'Nurse Station';
 
   const handleStartNewPatient = async () => {
     setError(null);
@@ -55,194 +91,311 @@ export function NurseScreen({ onStartIntake, onViewDoctorScreen, urgentSessions 
     setDeleteMessage('Patient intake session data has been deleted.');
   };
 
+  const sessionRows = [];
+  if (localSession?.tokenNumber) {
+    sessionRows.push({
+      tokenNumber: localSession.tokenNumber,
+      language: localSession.language || selectedLang,
+      status: 'ACTIVE',
+      isUrgent: false,
+      isSample: Boolean(localSession.isSample)
+    });
+  }
+  for (const s of summaries) {
+    if (s?.tokenNumber && !sessionRows.some(r => r.tokenNumber === s.tokenNumber)) {
+      sessionRows.push({
+        tokenNumber: s.tokenNumber,
+        language: s.intakeLanguage || 'hi',
+        status: 'COMPLETED',
+        isUrgent: Boolean(s.isUrgent),
+        isSample: Boolean(s.isSample)
+      });
+    }
+  }
+  for (const u of urgentSessions) {
+    if (u?.tokenNumber && !sessionRows.some(r => r.tokenNumber === u.tokenNumber)) {
+      sessionRows.push({
+        tokenNumber: u.tokenNumber,
+        language: 'hi',
+        status: 'URGENT',
+        isUrgent: true,
+        isSample: Boolean(u.isSample)
+      });
+    }
+  }
+
   return (
-    <div style={{ maxWidth: '720px', margin: '0 auto', padding: '1.25rem', fontFamily: TYPE_SCALE.fontFamily }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '0.75rem', flexWrap: 'wrap' }}>
-        <div>
-          <h2 style={{ margin: 0, color: COLORS.textPrimary, fontSize: '1.65rem', fontWeight: '800' }}>Nurse Dashboard</h2>
-          <span style={{ fontSize: '0.95rem', color: COLORS.textSecondary }}>Aarogya Sub-Centre • Shared Intake Phone</span>
-        </div>
-        <Button variant="secondary" size="lg" onClick={onViewDoctorScreen}>
-          Doctor Screen
-        </Button>
-      </div>
-
-      {isDemoMode && (
-        <StatusBanner status="offline" message="Demo data only — DEMO_MODE is active." />
-      )}
-      {error && <StatusBanner status="error" message={error} />}
-      {deleteMessage && <StatusBanner status="done" message={deleteMessage} />}
-
-      {/* Red URGENT Banner (Text + Icon + Colour) */}
-      {urgentSessions.length > 0 && (
-        <Card isUrgent={true} elevation={3} title="🚨 URGENT PATIENT ALERT">
-          <StatusBanner
-            status="urgent"
-            message="URGENT: Patient reported red-flag symptoms — please attend immediately."
-          />
-          {urgentSessions.map((session, idx) => (
-            <div
-              key={idx}
-              style={{
-                padding: '0.85rem 1rem',
-                backgroundColor: '#FEE2E2',
-                borderRadius: '10px',
-                border: `2px solid ${COLORS.danger}`,
-                marginBottom: '0.5rem',
-                color: COLORS.textPrimary,
-                fontWeight: '700'
-              }}
-            >
-              <span aria-hidden="true">🚨 </span>
-              <strong>Token #{session.tokenNumber}:</strong> {session.reason}
-            </div>
-          ))}
-        </Card>
-      )}
-
-      {/* Primary Action: Language Choice + Big New Patient Key */}
-      <Card elevation={2} title="Start New Patient (Voice Primary)">
-        <p style={{ color: COLORS.textSecondary, fontSize: '1.05rem', margin: '0 0 1.25rem 0' }}>
-          Pick the patient&apos;s language with the large keys below, then tap <strong>New Patient</strong>:
-        </p>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.25rem' }}>
-          <KeyButton
-            tone="neutral"
-            selected={selectedLang === 'hi'}
-            ariaPressed={selectedLang === 'hi'}
-            subLabel="Hindi"
-            onClick={() => setSelectedLang('hi')}
+    <div style={{ minHeight: '100vh', fontFamily: TYPE_SCALE.fontFamily }}>
+      {/* Proper Top Bar with Role and Logout (No Dev Nav) */}
+      <header
+        style={{
+          backgroundColor: COLORS.bgCard,
+          borderBottom: `1px solid ${COLORS.borderCard}`,
+          padding: '0.85rem 1.5rem',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+          boxShadow: '0 2px 8px rgba(28, 25, 23, 0.05)'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <h1 style={{ margin: 0, fontFamily: TYPE_SCALE.displayFontFamily, fontSize: '1.45rem', fontWeight: '700', color: COLORS.textPrimary }}>
+            Nurse Dashboard
+          </h1>
+          <span
+            style={{
+              backgroundColor: '#E5F2EC',
+              color: COLORS.primary,
+              border: `1px solid ${COLORS.primary}`,
+              padding: '0.25rem 0.75rem',
+              borderRadius: '9999px',
+              fontSize: '0.82rem',
+              fontWeight: '800'
+            }}
           >
-            हिन्दी
-          </KeyButton>
-
-          <KeyButton
-            tone="neutral"
-            selected={selectedLang === 'ta'}
-            ariaPressed={selectedLang === 'ta'}
-            subLabel="Tamil"
-            onClick={() => setSelectedLang('ta')}
-          >
-            தமிழ்
-          </KeyButton>
+            Role: Nurse • {nurseName}
+          </span>
         </div>
 
-        <KeyButton
-          tone="primary"
-          fullWidth={true}
-          disabled={isStarting}
-          subLabel={selectedLang === 'ta' ? 'தொடங்கு — Hand phone to patient' : 'नया मरीज शुरू करें — Hand phone to patient'}
-          onClick={handleStartNewPatient}
-        >
-          {isStarting ? 'Creating Session...' : 'New Patient'}
-        </KeyButton>
-      </Card>
-
-      {/* Active Session Management: Transcript Correction, Fallback Typing, Delete Data */}
-      <Card elevation={1} title="Active Session Controls & Fallback">
-        <p style={{ color: COLORS.textSecondary, fontSize: '0.95rem', margin: '0 0 1rem 0' }}>
-          Active Token: <strong>{localSession?.tokenNumber || 'None active'}</strong> • Voice is always primary. Use controls below only when assisting a patient.
-        </p>
-
-        {/* Transcript Correction */}
-        <div style={{ marginBottom: '1rem' }}>
-          <label htmlFor="nurse-correction-input" style={{ display: 'block', fontWeight: '700', marginBottom: '0.35rem', color: COLORS.textPrimary }}>
-            Transcript Correction (if voice misheard a word):
-          </label>
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <input
-              id="nurse-correction-input"
-              type="text"
-              value={correctionText}
-              onChange={(e) => setCorrectionText(e.target.value)}
-              placeholder="Correct patient symptom text..."
-              style={{ flex: 1, minWidth: '200px', minHeight: '56px', padding: '0.75rem', borderRadius: '10px', border: `1px solid ${COLORS.borderCard}`, fontSize: '1rem' }}
-            />
-            <Button
-              variant="secondary"
-              size="lg"
-              onClick={() => {
-                if (correctionText.trim()) {
-                  setLocalSession(prev => ({ ...(prev || { tokenNumber: 'A-102' }), correctedTranscript: correctionText.trim() }));
-                  setCorrectionText('');
-                }
-              }}
-            >
-              Save Correction
+        <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
+          <Button variant="secondary" size="lg" onClick={onViewDoctorScreen}>
+            Doctor Screen
+          </Button>
+          {onLogout && (
+            <Button variant="secondary" size="lg" onClick={onLogout}>
+              Log Out
             </Button>
-          </div>
-          {localSession?.correctedTranscript && (
-            <p style={{ margin: '0.4rem 0 0 0', fontSize: '0.9rem', color: COLORS.success, fontWeight: '700' }}>
-              Saved correction: &ldquo;{localSession.correctedTranscript}&rdquo;
-            </p>
           )}
         </div>
+      </header>
 
-        {/* Nurse-Assisted Typing Mode (Explicit Fallback Only) */}
-        <div style={{ marginBottom: '1rem', paddingTop: '0.75rem', borderTop: `1px solid ${COLORS.borderCard}` }}>
-          <Button
-            variant="warning"
-            size="lg"
-            onClick={() => setShowTypingFallback(prev => !prev)}
-          >
-            {showTypingFallback ? 'Hide Nurse-Assisted Typing (Fallback)' : 'Open Nurse-Assisted Typing (Fallback Only)'}
-          </Button>
+      <div style={{ maxWidth: '980px', margin: '0 auto', padding: '1.5rem 1.25rem' }}>
+        {isDemoMode && (
+          <StatusBanner status="offline" message="Demo data only — DEMO_MODE is active." />
+        )}
+        {error && <StatusBanner status="error" message={error} />}
+        {deleteMessage && <StatusBanner status="done" message={deleteMessage} />}
 
-          {showTypingFallback && (
-            <div style={{ marginTop: '0.75rem', padding: '0.85rem', backgroundColor: COLORS.warningBg, borderRadius: '10px', border: `1px solid ${COLORS.warning}` }}>
-              <label htmlFor="nurse-fallback-typing" style={{ display: 'block', fontWeight: '700', color: COLORS.warningLip, marginBottom: '0.4rem' }}>
-                Fallback Typing (use only after 2 recognition failures or mic denial):
-              </label>
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <input
-                  id="nurse-fallback-typing"
-                  type="text"
-                  value={typedFallback}
-                  onChange={(e) => setTypedFallback(e.target.value)}
-                  placeholder="Type patient response..."
-                  style={{ flex: 1, minWidth: '200px', minHeight: '56px', padding: '0.75rem', borderRadius: '10px', border: `1px solid ${COLORS.warning}`, fontSize: '1rem' }}
-                />
-                <Button
-                  variant="primary"
-                  size="lg"
-                  onClick={() => {
-                    if (typedFallback.trim()) {
-                      setLocalSession(prev => ({ ...(prev || { tokenNumber: 'A-102' }), lastTypedFallback: typedFallback.trim() }));
-                      setTypedFallback('');
-                    }
-                  }}
-                >
-                  Record Fallback
+        {/* Red / Terracotta URGENT Alert Banner */}
+        {urgentSessions.length > 0 && (
+          <Card isUrgent={true} elevation={3} title="🚨 URGENT PATIENT ALERT">
+            <StatusBanner
+              status="urgent"
+              message="URGENT: Patient reported red-flag symptoms — please attend immediately."
+            />
+            {urgentSessions.map((session, idx) => (
+              <div
+                key={idx}
+                style={{
+                  padding: '0.9rem 1rem',
+                  backgroundColor: COLORS.dangerBg,
+                  borderRadius: '12px',
+                  border: `2px solid ${COLORS.danger}`,
+                  marginBottom: '0.5rem',
+                  color: COLORS.textPrimary,
+                  fontWeight: '700',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                  flexWrap: 'wrap'
+                }}
+              >
+                <span>🚨 <strong>Token #{session.tokenNumber}:</strong> {session.reason}</span>
+                <StatusChip label="URGENT" tone="urgent" />
+              </div>
+            ))}
+          </Card>
+        )}
+
+        {/* Clinic Counter Two-Column Grid */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+            gap: '1.25rem',
+            alignItems: 'start',
+            marginBottom: '1.25rem'
+          }}
+        >
+          {/* Left: Language Choice + Huge New Patient Physical Key */}
+          <Card elevation={2} title="Start New Patient">
+            <p style={{ color: COLORS.textSecondary, fontSize: '1rem', margin: '0 0 1.15rem 0', lineHeight: 1.5 }}>
+              Select the patient&apos;s spoken language, then tap <strong>New Patient</strong> and hand over the shared phone:
+            </p>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem', marginBottom: '1.25rem' }}>
+              <KeyButton
+                tone="neutral"
+                selected={selectedLang === 'hi'}
+                ariaPressed={selectedLang === 'hi'}
+                subLabel="Hindi"
+                onClick={() => setSelectedLang('hi')}
+              >
+                {selectedLang === 'hi' ? '✓ हिन्दी' : 'हिन्दी'}
+              </KeyButton>
+
+              <KeyButton
+                tone="neutral"
+                selected={selectedLang === 'ta'}
+                ariaPressed={selectedLang === 'ta'}
+                subLabel="Tamil"
+                onClick={() => setSelectedLang('ta')}
+              >
+                {selectedLang === 'ta' ? '✓ தமிழ்' : 'தமிழ்'}
+              </KeyButton>
+            </div>
+
+            <KeyButton
+              tone="primary"
+              fullWidth={true}
+              disabled={isStarting}
+              subLabel={`Start voice intake (${selectedLang === 'ta' ? 'Tamil' : 'Hindi'})`}
+              onClick={handleStartNewPatient}
+            >
+              {isStarting ? 'Starting Session...' : 'New Patient'}
+            </KeyButton>
+          </Card>
+
+          {/* Right: Active Sessions with Status Chips */}
+          <Card elevation={1} title="Active & Recent Sessions">
+            {sessionRows.length === 0 ? (
+              <div style={{ padding: '1rem', backgroundColor: COLORS.bgInset, borderRadius: '12px', color: COLORS.textSecondary }}>
+                No active patient sessions yet. Tap <strong>New Patient</strong> to begin voice intake.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                {sessionRows.map((row) => (
+                  <div
+                    key={row.tokenNumber}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '0.85rem 1rem',
+                      borderRadius: '12px',
+                      backgroundColor: row.isUrgent ? COLORS.dangerBg : COLORS.bgInset,
+                      border: `1px solid ${row.isUrgent ? COLORS.danger : COLORS.borderCard}`,
+                      gap: '0.5rem',
+                      flexWrap: 'wrap'
+                    }}
+                  >
+                    <div>
+                      <strong style={{ fontSize: '1.05rem', color: COLORS.textPrimary }}>Token #{row.tokenNumber}</strong>
+                      <span style={{ display: 'block', fontSize: '0.85rem', color: COLORS.textSecondary }}>
+                        Language: {row.language === 'ta' ? 'Tamil' : 'Hindi'}
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      {row.isSample && <StatusChip label="SAMPLE DATA" tone="sample" />}
+                      {row.isUrgent && <StatusChip label="URGENT" tone="urgent" />}
+                      {!row.isUrgent && (
+                        <StatusChip label={row.status} tone={row.status === 'COMPLETED' ? 'completed' : 'active'} />
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+        </div>
+
+        {/* Separate Controls Panel (No Nested Cards) */}
+        <Card elevation={1} title="Session Controls & Nurse Fallback">
+          <div style={{ marginBottom: '1rem' }}>
+            <label htmlFor="nurse-correction-input" style={{ display: 'block', fontWeight: '700', marginBottom: '0.4rem', color: COLORS.textPrimary }}>
+              Transcript Correction (if voice misheard a word):
+            </label>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <input
+                id="nurse-correction-input"
+                type="text"
+                value={correctionText}
+                onChange={(e) => setCorrectionText(e.target.value)}
+                placeholder="Correct patient symptom text..."
+                style={{ flex: 1, minWidth: '200px', minHeight: '56px', padding: '0.75rem', borderRadius: '12px', border: `1px solid ${COLORS.borderCard}`, fontSize: '1rem' }}
+              />
+              <Button
+                variant="secondary"
+                size="lg"
+                onClick={() => {
+                  if (correctionText.trim()) {
+                    setLocalSession(prev => ({ ...(prev || { tokenNumber: 'A-102' }), correctedTranscript: correctionText.trim() }));
+                    setCorrectionText('');
+                  }
+                }}
+              >
+                Save Correction
+              </Button>
+            </div>
+            {localSession?.correctedTranscript && (
+              <p style={{ margin: '0.4rem 0 0 0', fontSize: '0.9rem', color: COLORS.success, fontWeight: '700' }}>
+                Saved correction: &ldquo;{localSession.correctedTranscript}&rdquo;
+              </p>
+            )}
+          </div>
+
+          <div style={{ marginBottom: '1rem', paddingTop: '0.85rem', borderTop: `1px solid ${COLORS.borderCard}` }}>
+            <Button
+              variant="warning"
+              size="lg"
+              onClick={() => setShowTypingFallback(prev => !prev)}
+            >
+              {showTypingFallback ? 'Hide Nurse-Assisted Typing (Fallback)' : 'Open Nurse-Assisted Typing (Fallback Only)'}
+            </Button>
+
+            {showTypingFallback && (
+              <div style={{ marginTop: '0.75rem', padding: '0.85rem', backgroundColor: COLORS.warningBg, borderRadius: '12px', border: `1px solid ${COLORS.warning}` }}>
+                <label htmlFor="nurse-fallback-typing" style={{ display: 'block', fontWeight: '700', color: COLORS.warningLip, marginBottom: '0.4rem' }}>
+                  Fallback Typing (use only after 2 recognition failures or mic denial):
+                </label>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <input
+                    id="nurse-fallback-typing"
+                    type="text"
+                    value={typedFallback}
+                    onChange={(e) => setTypedFallback(e.target.value)}
+                    placeholder="Type patient response..."
+                    style={{ flex: 1, minWidth: '200px', minHeight: '56px', padding: '0.75rem', borderRadius: '10px', border: `1px solid ${COLORS.warning}`, fontSize: '1rem' }}
+                  />
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    onClick={() => {
+                      if (typedFallback.trim()) {
+                        setLocalSession(prev => ({ ...(prev || { tokenNumber: 'A-102' }), lastTypedFallback: typedFallback.trim() }));
+                        setTypedFallback('');
+                      }
+                    }}
+                  >
+                    Record Fallback
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div style={{ paddingTop: '0.85rem', borderTop: `1px solid ${COLORS.borderCard}` }}>
+            {!confirmDelete ? (
+              <Button variant="danger" size="lg" onClick={() => setConfirmDelete(true)}>
+                Delete Patient Data
+              </Button>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', backgroundColor: COLORS.dangerBg, padding: '0.85rem', borderRadius: '12px', border: `1px solid ${COLORS.danger}` }}>
+                <strong style={{ color: COLORS.danger }}>Confirm permanent deletion?</strong>
+                <Button variant="danger" size="lg" onClick={handleDeleteSession}>
+                  Confirm Delete
+                </Button>
+                <Button variant="secondary" size="lg" onClick={() => setConfirmDelete(false)}>
+                  Cancel
                 </Button>
               </div>
-            </div>
-          )}
-        </div>
-
-        {/* Delete Data Button with Confirmation */}
-        <div style={{ paddingTop: '0.75rem', borderTop: `1px solid ${COLORS.borderCard}` }}>
-          {!confirmDelete ? (
-            <Button
-              variant="danger"
-              size="lg"
-              onClick={() => setConfirmDelete(true)}
-            >
-              Delete Patient Data
-            </Button>
-          ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', backgroundColor: COLORS.dangerBg, padding: '0.85rem', borderRadius: '10px', border: `1px solid ${COLORS.danger}` }}>
-              <strong style={{ color: COLORS.danger }}>Confirm permanent deletion?</strong>
-              <Button variant="danger" size="lg" onClick={handleDeleteSession}>
-                Confirm Delete
-              </Button>
-              <Button variant="secondary" size="lg" onClick={() => setConfirmDelete(false)}>
-                Cancel
-              </Button>
-            </div>
-          )}
-        </div>
-      </Card>
+            )}
+          </div>
+        </Card>
+      </div>
     </div>
   );
 }

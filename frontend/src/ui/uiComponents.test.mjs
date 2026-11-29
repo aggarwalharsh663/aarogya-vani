@@ -111,6 +111,8 @@ test('UI-08: NurseScreen renders large Hindi/Tamil KeyButtons and urgent alert l
   assert.ok(html.includes('தமிழ்'));
   assert.ok(html.includes('Token #A-109'));
   assert.ok(html.includes('New Patient'));
+  assert.ok(html.includes('Role: Nurse'));
+  assert.ok(html.includes('URGENT'));
 });
 
 test('UI-09: DoctorScreen renders empty, loading, error, and populated urgent summary states', () => {
