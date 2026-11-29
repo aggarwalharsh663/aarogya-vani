@@ -1,18 +1,29 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Button, KeyButton, Card, StatusBanner, MicOrb3D, COLORS, TYPE_SCALE } from '../ui';
 import { useVoiceSession } from '../voice/useVoiceSession';
+import {
+  getAuthSession,
+  createSession,
+  recordConsent,
+  submitVoiceTurn,
+  buildServerSummary,
+  confirmServerSummary
+} from './apiClient';
 
 export function PatientVoiceScreen({
   language = 'hi',
   isSample = false,
   sampleKey = 'hindiFever',
+  sessionMeta = null,
   onComplete,
   onUrgentAlert,
   onBackToNurse
 }) {
   const [consentGiven, setConsentGiven] = useState(false);
   const [typedInput, setTypedInput] = useState('');
-  const [assignedToken] = useState(() => `A-${Math.floor(102 + Math.random() * 89)}`);
+  const [assignedToken, setAssignedToken] = useState(sessionMeta?.tokenNumber || 'A-102');
+  const sessionIdRef = useRef(sessionMeta?.sessionId || null);
+  const lastSentTranscriptRef = useRef('');
 
   const {
     status,
@@ -40,8 +51,33 @@ export function PatientVoiceScreen({
     }
   }, [urgent, assignedToken, transcript, onUrgentAlert]);
 
-  const handleConsentAccept = () => {
+  // Sync voice turns to backend session API when authenticated
+  useEffect(() => {
+    const { token } = getAuthSession();
+    if (!token || !sessionIdRef.current || !transcript || transcript === lastSentTranscriptRef.current) {
+      return;
+    }
+    if (status === 'thinking' || status === 'confirming' || status === 'urgent') {
+      lastSentTranscriptRef.current = transcript;
+      submitVoiceTurn(sessionIdRef.current, transcript, 0.92).catch(() => {});
+    }
+  }, [status, transcript]);
+
+  const handleConsentAccept = async () => {
     setConsentGiven(true);
+    const { token } = getAuthSession();
+    if (token) {
+      try {
+        if (!sessionIdRef.current) {
+          const created = await createSession(language);
+          sessionIdRef.current = created.sessionId;
+          setAssignedToken(created.tokenNumber);
+        }
+        await recordConsent(sessionIdRef.current, true);
+      } catch {
+        // Offline / local fallback continues smoothly
+      }
+    }
     start(isSample ? sampleKey : undefined);
   };
 
@@ -50,6 +86,17 @@ export function PatientVoiceScreen({
       stop();
     } else {
       start(isSample ? sampleKey : undefined);
+    }
+  };
+
+  const handleConfirmYesNo = async (confirmed) => {
+    answerYesNo(confirmed);
+    const { token } = getAuthSession();
+    if (confirmed && token && sessionIdRef.current) {
+      try {
+        await buildServerSummary(sessionIdRef.current);
+        await confirmServerSummary(sessionIdRef.current, true);
+      } catch {}
     }
   };
 
@@ -66,21 +113,26 @@ export function PatientVoiceScreen({
       intakeLanguage: language,
       timestamp: new Date().toLocaleTimeString()
     };
-    onComplete?.({ ...finalSummary, tokenNumber: assignedToken, timestamp: new Date().toLocaleTimeString() });
+    onComplete?.({
+      ...finalSummary,
+      sessionId: sessionIdRef.current,
+      tokenNumber: assignedToken,
+      timestamp: new Date().toLocaleTimeString()
+    });
   };
 
   return (
     <div style={{ maxWidth: '680px', margin: '0 auto', padding: '1.25rem', fontFamily: TYPE_SCALE.fontFamily }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
         <span style={{ fontSize: '1rem', fontWeight: '800', color: COLORS.primary }}>
-          Aarogya Vani ({language === 'ta' ? 'தமிழ்' : 'हिन्दी'})
+          Aarogya Vani ({language === 'ta' ? 'தமிழ்' : 'हिन्दी'}) • Token #{assignedToken}
         </span>
         <Button variant="secondary" size="lg" onClick={onBackToNurse}>
           Nurse Control
         </Button>
       </div>
 
-      {/* 1. Patient Consent Screen (Intake notice + Chrome speech privacy notice) */}
+      {/* 1. Patient Consent Screen */}
       {!consentGiven && (
         <Card elevation={2} title={language === 'ta' ? 'அனுமதி மற்றும் தகவல் (Consent)' : 'सहमति एवं सूचना (Consent)'}>
           <StatusBanner status={isOffline ? 'offline' : 'idle'} isOffline={isOffline} />
@@ -106,7 +158,7 @@ export function PatientVoiceScreen({
 
       {/* 2. Urgent Red-Flag Screen */}
       {consentGiven && (urgent || status === 'urgent') && (
-        <Card isUrgent={true} elevation={3} title="EMERGENCY ALERT / आपातकालीन">
+        <Card isUrgent={true} elevation={3} title="🚨 EMERGENCY ALERT / आपातकालीन">
           <StatusBanner status="urgent" message={language === 'ta' ? 'தயவுசெய்து உடனடியாக செவிலியரிடம் தெரிவியுங்கள்.' : 'कृपया तुरंत नर्स को बताएं।'} />
           <p style={{ fontSize: '1.35rem', fontWeight: '800', color: COLORS.danger, margin: '0.75rem 0' }}>
             {language === 'ta'
@@ -122,7 +174,7 @@ export function PatientVoiceScreen({
         </Card>
       )}
 
-      {/* 3. Read-back Confirmation Screen with Large YES / NO Keys */}
+      {/* 3. Read-back Confirmation Screen */}
       {consentGiven && !urgent && status === 'confirming' && (
         <Card elevation={2} title={language === 'ta' ? 'விவரங்களை உறுதிப்படுத்தவும்' : 'जानकारी की पुष्टि करें'}>
           <StatusBanner status="confirming" isOffline={isOffline} />
@@ -134,14 +186,14 @@ export function PatientVoiceScreen({
             <KeyButton
               tone="yes"
               subLabel="Confirm & Save"
-              onClick={() => answerYesNo(true)}
+              onClick={() => handleConfirmYesNo(true)}
             >
               {language === 'ta' ? 'ஆம் (YES)' : 'हाँ (YES)'}
             </KeyButton>
             <KeyButton
               tone="no"
               subLabel="Change Something"
-              onClick={() => answerYesNo(false)}
+              onClick={() => handleConfirmYesNo(false)}
             >
               {language === 'ta' ? 'இல்லை (NO)' : 'नहीं (NO)'}
             </KeyButton>
@@ -226,7 +278,6 @@ export function PatientVoiceScreen({
             </span>
           </div>
 
-          {/* Nurse-assisted typing appears ONLY after 2 failures or mic denial */}
           {nurseAssistMode && (
             <div style={{ marginTop: '1.25rem', padding: '1rem', backgroundColor: COLORS.warningBg, borderRadius: '12px', border: `2px solid ${COLORS.warning}` }}>
               <label htmlFor="nurse-assist-input" style={{ display: 'block', marginBottom: '0.5rem', fontWeight: '800', color: COLORS.warningLip }}>

@@ -13,7 +13,12 @@ import {
 } from './index.js';
 import { LandingScreen } from '../screens/LandingScreen.jsx';
 import { NurseScreen } from '../screens/NurseScreen.jsx';
+import { PatientVoiceScreen } from '../screens/PatientVoiceScreen.jsx';
 import { DoctorScreen } from '../screens/DoctorScreen.jsx';
+import { LoginScreen } from '../screens/LoginScreen.jsx';
+import { UnsupportedBrowserScreen } from '../screens/UnsupportedBrowserScreen.jsx';
+import { OfflineSpeechEngine } from '../voice/offlineEngine.js';
+import { setAuthSession, getAuthSession } from '../screens/apiClient.js';
 
 let total = 0;
 let passed = 0;
@@ -134,7 +139,69 @@ test('UI-09: DoctorScreen renders empty, loading, error, and populated urgent su
   );
   assert.ok(populatedHtml.includes('Token #A-105'));
   assert.ok(populatedHtml.includes('URGENT / आपातकालीन'));
-  assert.ok(populatedHtml.includes('INTAKE SUMMARY ONLY'));
+  assert.ok(populatedHtml.includes('This is intake, not medical advice'));
+  assert.ok(populatedHtml.includes('English Summary'));
+  assert.ok(populatedHtml.includes('Regional'));
+});
+
+test('UI-10: UnsupportedBrowserScreen displays "Please open this app in Google Chrome" and sample button', () => {
+  const html = renderToStaticMarkup(React.createElement(UnsupportedBrowserScreen, {}));
+  assert.ok(html.includes('Please open this app in Google Chrome'));
+  assert.ok(html.includes('Try a sample patient'));
+});
+
+test('UI-11: LoginScreen displays email/password fields and demo data notice', () => {
+  const html = renderToStaticMarkup(React.createElement(LoginScreen, { isDemoMode: true }));
+  assert.ok(html.includes('Staff Sign In'));
+  assert.ok(html.includes('Demo data only'));
+  assert.ok(html.includes('type="email"'));
+  assert.ok(html.includes('type="password"'));
+});
+
+test('UI-12: LandingScreen uses asymmetric layout with MicOrb3D anchor and Demo data notice', () => {
+  const html = renderToStaticMarkup(React.createElement(LandingScreen, {}));
+  assert.ok(html.includes('Voice-First Intake Anchor'));
+  assert.ok(html.includes('Demo data only'));
+  assert.ok(html.includes('Try the demo'));
+  assert.ok(html.includes('Try a sample patient'));
+});
+
+test('UI-13: NurseScreen renders transcript correction, fallback typing, and delete data controls', () => {
+  const html = renderToStaticMarkup(React.createElement(NurseScreen, {}));
+  assert.ok(html.includes('Transcript Correction'));
+  assert.ok(html.includes('Open Nurse-Assisted Typing (Fallback Only)'));
+  assert.ok(html.includes('Delete Patient Data'));
+});
+
+test('UI-14: PatientVoiceScreen renders consent gate with intake-only & Chrome privacy notice', () => {
+  const html = renderToStaticMarkup(React.createElement(PatientVoiceScreen, { language: 'hi' }));
+  assert.ok(html.includes('symptom intake only, not medical advice'));
+  assert.ok(html.includes('Chrome speech recognition, voice audio is sent to Google'));
+  assert.ok(html.includes('सहमत हूँ (I Agree)'));
+});
+
+test('UI-15: Full offline demo flow (Landing -> Try the demo -> New Patient -> Spoken flow -> Confirm -> DoctorScreen)', () => {
+  setAuthSession('demo-jwt-token', { id: 'demo-nurse', role: 'nurse' }, true);
+  assert.equal(getAuthSession().isDemoMode, true);
+
+  const landingHtml = renderToStaticMarkup(React.createElement(LandingScreen, {}));
+  assert.ok(landingHtml.includes('Try the demo'));
+
+  const nurseHtml = renderToStaticMarkup(React.createElement(NurseScreen, {}));
+  assert.ok(nurseHtml.includes('Demo data only'));
+  assert.ok(nurseHtml.includes('New Patient'));
+
+  const engine = new OfflineSpeechEngine('hindiFever');
+  const flowResult = engine.runWholeFlow();
+  assert.equal(flowResult.completed, true);
+  assert.ok(flowResult.readback.spokenText.includes('आपने बताया'));
+
+  const doctorHtml = renderToStaticMarkup(
+    React.createElement(DoctorScreen, { summaries: [{ ...flowResult.summary, tokenNumber: 'A-108' }] })
+  );
+  assert.ok(doctorHtml.includes('Token #A-108'));
+  assert.ok(doctorHtml.includes('Demo data only'));
+  assert.ok(doctorHtml.includes('This is intake, not medical advice'));
 });
 
 console.log('\n===============================================================');
