@@ -39,8 +39,8 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
 
-    const width = 164;
-    const height = 164;
+    const width = 230;
+    const height = 230;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
     container.replaceChildren();
@@ -63,7 +63,7 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
 
     const headGeo = new THREE.CapsuleGeometry(0.52, 0.62, 6, 12);
     const headMat = new THREE.MeshStandardMaterial({
-      color: 0x0f6e6e,
+      color: 0x0d6e6e,
       roughness: 0.88,
       metalness: 0.04
     });
@@ -94,9 +94,9 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
 
     scene.add(micGroup);
 
-    const COLOR_TEAL = new THREE.Color(0x14533d);
-    const COLOR_ACTIVE = new THREE.Color(0x1b6e50);
-    const COLOR_URGENT = new THREE.Color(0xb83b24);
+    const COLOR_TEAL = new THREE.Color(0x0d6e6e);
+    const COLOR_ACTIVE = new THREE.Color(0xf4c430);
+    const COLOR_URGENT = new THREE.Color(0xba381d);
 
     let rafId = null;
     let lastFrameTime = 0;

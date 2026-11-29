@@ -1,5 +1,5 @@
 import React from 'react';
-import { COLORS, ELEVATION, TYPE_SCALE } from './tokens';
+import { COLORS, RADIUS, ELEVATION, TYPE_SCALE } from './tokens';
 
 export function Card({ children, title, isUrgent = false, elevation = 2, className = '' }) {
   const shadow = ELEVATION[elevation] || ELEVATION[2];
@@ -8,23 +8,23 @@ export function Card({ children, title, isUrgent = false, elevation = 2, classNa
     <section
       style={{
         backgroundColor: isUrgent ? COLORS.dangerBg : COLORS.bgCard,
-        borderRadius: '18px',
-        padding: '1.5rem',
+        borderRadius: RADIUS,
+        padding: '1.35rem',
         boxShadow: shadow,
-        border: isUrgent ? `2px solid ${COLORS.danger}` : `1px solid ${COLORS.borderCard}`,
+        border: `3px solid ${COLORS.ink}`,
         marginBottom: '1.25rem',
         fontFamily: TYPE_SCALE.fontFamily
       }}
-      className={`av-card-surface ${className}`.trim()}
+      className={className}
     >
       {title && (
         <h3
           style={{
-            margin: '0 0 1rem 0',
+            margin: '0 0 0.9rem 0',
             fontFamily: TYPE_SCALE.displayFontFamily,
-            fontSize: '1.3rem',
-            fontWeight: '700',
-            color: isUrgent ? COLORS.danger : COLORS.textPrimary,
+            fontSize: '1.25rem',
+            fontWeight: '800',
+            color: isUrgent ? COLORS.danger : COLORS.ink,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -38,11 +38,11 @@ export function Card({ children, title, isUrgent = false, elevation = 2, classNa
               style={{
                 backgroundColor: COLORS.danger,
                 color: '#FFFFFF',
-                padding: '0.25rem 0.75rem',
-                borderRadius: '9999px',
-                fontSize: '0.85rem',
-                fontWeight: '800',
-                letterSpacing: '0.03em'
+                border: `2px solid ${COLORS.ink}`,
+                padding: '0.2rem 0.6rem',
+                borderRadius: RADIUS,
+                fontSize: '0.82rem',
+                fontWeight: '800'
               }}
             >
               URGENT / आपातकालीन

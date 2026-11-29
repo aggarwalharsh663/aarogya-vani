@@ -1,35 +1,35 @@
-/* Tactile Clay & Paper Clinic-Counter CSS System (Layer 1) + Offline Fontsource Imports */
-@import '@fontsource/fraunces/600.css';
-@import '@fontsource/fraunces/700.css';
+/* Sticker & Keycap Tactile CSS System + Self-Hosted Fontsource Imports */
 @import '@fontsource/plus-jakarta-sans/500.css';
 @import '@fontsource/plus-jakarta-sans/700.css';
 @import '@fontsource/plus-jakarta-sans/800.css';
 @import '@fontsource/noto-sans-devanagari/500.css';
 @import '@fontsource/noto-sans-devanagari/600.css';
-@import '@fontsource/noto-sans-devanagari/700.css';
+@import '@fontsource/noto-sans-devanagari/800.css';
 @import '@fontsource/noto-sans-tamil/500.css';
 @import '@fontsource/noto-sans-tamil/600.css';
-@import '@fontsource/noto-sans-tamil/700.css';
+@import '@fontsource/noto-sans-tamil/800.css';
+
+* {
+  box-sizing: border-box;
+}
 
 html,
 body {
   margin: 0;
   padding: 0;
   font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Tamil', sans-serif;
-  background-color: #F7F3EC;
-  /* Softly textured clinic-counter surface (pure CSS, zero network assets) */
-  background-image:
-    radial-gradient(rgba(120, 100, 74, 0.07) 1px, transparent 1px),
-    linear-gradient(180deg, rgba(255, 254, 250, 0.55) 0%, rgba(235, 226, 210, 0.4) 100%);
-  background-size: 18px 18px, 100% 100%;
-  color: #1C1917;
+  background-color: #C9E8D8;
+  color: #13221C;
 }
 
 .av-tactile-btn,
 .av-key-btn,
-.av-speaker-btn {
+.av-speaker-btn,
+.av-lock-btn,
+.av-gear-btn {
   position: relative;
-  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 120ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  border-radius: 12px !important;
+  transition: transform 90ms linear, box-shadow 90ms linear;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -37,25 +37,58 @@ body {
 .av-tactile-btn:focus-visible,
 .av-key-btn:focus-visible,
 .av-speaker-btn:focus-visible,
-.av-lock-btn:focus-visible {
-  outline: 4px solid #D97706;
+.av-lock-btn:focus-visible,
+.av-gear-btn:focus-visible,
+.av-link-btn:focus-visible {
+  outline: 4px solid #0D6E6E;
   outline-offset: 3px;
 }
 
 .av-tactile-btn:active:not(:disabled),
 .av-key-btn:active:not(:disabled),
-.av-speaker-btn:active:not(:disabled) {
-  transform: translateY(4px);
+.av-speaker-btn:active:not(:disabled),
+.av-lock-btn:active:not(:disabled),
+.av-gear-btn:active:not(:disabled) {
+  transform: translate(4px, 4px);
+  box-shadow: 2px 2px 0 #13221C !important;
 }
 
-.av-card-surface {
-  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+/* Perforated printed clinic token slip for hero 3D Mic Orb */
+.av-token-slip {
+  position: relative;
+  width: 100%;
+  background-color: #FFFFFF;
+  border: 3px solid #13221C;
+  border-radius: 12px;
+  box-shadow: 6px 6px 0 #13221C;
+  min-height: 45vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem 1rem;
+  overflow: hidden;
+}
+
+.av-token-perf-top,
+.av-token-perf-bottom {
+  width: calc(100% + 2rem);
+  height: 10px;
+  border-bottom: 3px dashed #13221C;
+  margin-bottom: 0.75rem;
+}
+
+.av-token-perf-bottom {
+  border-bottom: none;
+  border-top: 3px dashed #13221C;
+  margin-bottom: 0;
+  margin-top: 0.75rem;
 }
 
 .av-confirm-keys {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 1rem;
+  gap: 0.9rem;
 }
 
 @media (min-width: 640px) {
@@ -64,28 +97,15 @@ body {
   }
 }
 
-.av-landing-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.5rem;
-  align-items: start;
-}
-
-@media (min-width: 768px) {
-  .av-landing-grid {
-    grid-template-columns: 1.25fr 0.75fr;
-  }
-}
-
 .av-mic-css-listening {
-  animation: av-pulse-ring 1.6s ease-in-out infinite;
+  animation: av-sticker-pulse 1.5s ease-in-out infinite;
 }
 
 .av-urgent-pulse {
-  animation: av-terracotta-pulse 2.2s ease-in-out infinite;
+  animation: av-terracotta-pulse 2s ease-in-out infinite;
 }
 
-@keyframes av-pulse-ring {
+@keyframes av-sticker-pulse {
   0%, 100% {
     transform: scale(1);
   }
@@ -97,11 +117,9 @@ body {
 @keyframes av-terracotta-pulse {
   0%, 100% {
     transform: scale(1);
-    opacity: 1;
   }
   50% {
     transform: scale(1.05);
-    opacity: 0.9;
   }
 }
 
@@ -113,7 +131,8 @@ body {
   .av-tactile-btn,
   .av-key-btn,
   .av-speaker-btn,
-  .av-card-surface {
+  .av-lock-btn,
+  .av-gear-btn {
     transition: none;
   }
 }

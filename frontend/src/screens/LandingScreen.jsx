@@ -1,12 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { Button, Card, StatusBanner, MicOrb3D, COLORS, TYPE_SCALE } from '../ui';
+import { Button, KeyButton, StatusBanner, MicOrb3D, COLORS, RADIUS, TYPE_SCALE } from '../ui';
 import { UnsupportedBrowserScreen } from './UnsupportedBrowserScreen';
 import { LoginScreen } from './LoginScreen';
 import { demoLogin } from './apiClient';
 
-export function LandingScreen({ onStartDemo, onSelectSamplePatient }) {
+export function LandingScreen({
+  onStartDemo,
+  onSelectSamplePatient,
+  liteMode = false,
+  onToggleLiteMode
+}) {
   const [speechSupported, setSpeechSupported] = useState(true);
   const [showLogin, setShowLogin] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
   const [isLoadingDemo, setIsLoadingDemo] = useState(false);
   const [demoError, setDemoError] = useState(null);
 
@@ -19,20 +26,20 @@ export function LandingScreen({ onStartDemo, onSelectSamplePatient }) {
     }
   }, []);
 
-  const handleTryDemo = async () => {
+  const launchDemo = async (role = 'nurse', lang = null) => {
     setDemoError(null);
     setIsLoadingDemo(true);
     try {
       await demoLogin();
     } catch (err) {
       if (err?.status === 403) {
-        setDemoError('Demo mode is disabled on the server. Please use Staff Sign In.');
+        setDemoError('Demo mode is disabled on the server. Please use Staff sign in.');
         setIsLoadingDemo(false);
         return;
       }
     }
     setIsLoadingDemo(false);
-    onStartDemo?.('nurse');
+    onStartDemo?.(role, lang);
   };
 
   if (showLogin) {
@@ -46,121 +53,226 @@ export function LandingScreen({ onStartDemo, onSelectSamplePatient }) {
   }
 
   return (
-    <div style={{ maxWidth: '1040px', margin: '0 auto', padding: '1.5rem 1.25rem', fontFamily: TYPE_SCALE.fontFamily }}>
-      <div style={{ marginBottom: '1rem' }}>
-        <StatusBanner
-          status="offline"
-          message="Demo data only — Pre-consultation symptom intake (not medical advice)."
-        />
-      </div>
-
-      {!speechSupported && (
-        <div style={{ marginBottom: '1.25rem' }}>
-          <UnsupportedBrowserScreen onTrySamplePatient={onSelectSamplePatient} />
+    <div
+      style={{
+        minHeight: '100vh',
+        backgroundColor: COLORS.bgTable,
+        fontFamily: TYPE_SCALE.fontFamily,
+        padding: '1rem 1.15rem 1.75rem 1.15rem',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center'
+      }}
+    >
+      <div style={{ width: '100%', maxWidth: '520px', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        {/* Minimal top utility row: only a small Settings gear */}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
+          <button
+            type="button"
+            aria-label="Settings"
+            aria-expanded={showSettings}
+            onClick={() => setShowSettings(prev => !prev)}
+            className="av-gear-btn"
+            style={{
+              width: '56px',
+              height: '56px',
+              backgroundColor: showSettings ? COLORS.primary : COLORS.bgCard,
+              color: COLORS.ink,
+              border: `3px solid ${COLORS.ink}`,
+              boxShadow: '4px 4px 0 #13221C',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer'
+            }}
+          >
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1Z" />
+            </svg>
+          </button>
         </div>
-      )}
 
-      {/* Asymmetric Clinic Counter Layout with 3D Clay Mic Visual Anchor */}
-      <div className="av-landing-grid">
-        {/* Left Column (1.25fr): Display Narrative & Tactile Keys */}
-        <Card elevation={2}>
-          <span
+        {/* Settings Drawer: houses Lite mode toggle */}
+        {showSettings && (
+          <div
             style={{
-              display: 'inline-block',
-              backgroundColor: COLORS.marigoldBg,
-              color: COLORS.marigoldText,
-              border: `1px solid ${COLORS.marigold}`,
-              padding: '0.3rem 0.8rem',
-              borderRadius: '9999px',
-              fontSize: '0.82rem',
-              fontWeight: '800',
-              marginBottom: '0.85rem'
+              backgroundColor: COLORS.bgCard,
+              border: `3px solid ${COLORS.ink}`,
+              borderRadius: RADIUS,
+              boxShadow: '4px 4px 0 #13221C',
+              padding: '0.9rem 1rem',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '0.75rem'
             }}
           >
-            Ayushman Arogya Mandir • Shared Counter Phone
-          </span>
-
-          <h1
-            style={{
-              fontFamily: TYPE_SCALE.displayFontFamily,
-              fontSize: 'clamp(2rem, 5vw, 2.75rem)',
-              margin: '0 0 0.3rem 0',
-              color: COLORS.textPrimary,
-              fontWeight: '700',
-              lineHeight: 1.1
-            }}
-          >
-            Aarogya Vani
-          </h1>
-          <p
-            style={{
-              fontFamily: TYPE_SCALE.patientFontFamily,
-              fontSize: '1.25rem',
-              color: COLORS.primary,
-              fontWeight: '700',
-              margin: '0 0 0.85rem 0'
-            }}
-          >
-            आरोग्य वाणी • ஆரோக்கிய வாணி
-          </p>
-          <p style={{ fontSize: '1.08rem', color: COLORS.textSecondary, margin: '0 0 1.4rem 0', lineHeight: 1.55, maxWidth: '48ch' }}>
-            Voice-first symptom intake for Hindi and Tamil patients. Captures structured clinical notes for doctors — never diagnoses or suggests medicines.
-          </p>
-
-          {demoError && <StatusBanner status="error" message={demoError} />}
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            <span style={{ fontWeight: '800', fontSize: '0.98rem', color: COLORS.ink }}>
+              Low-power graphics (Lite mode)
+            </span>
             <Button
-              variant="primary"
-              size="xl"
-              fullWidth={true}
-              disabled={isLoadingDemo}
-              onClick={handleTryDemo}
-            >
-              {isLoadingDemo ? 'Starting Demo Session...' : 'Try the demo'}
-            </Button>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-              <Button
-                variant="secondary"
-                size="lg"
-                onClick={() => onSelectSamplePatient?.('hindiFever')}
-              >
-                Try a sample patient (Hindi)
-              </Button>
-              <Button
-                variant="danger"
-                size="lg"
-                onClick={() => onSelectSamplePatient?.('tamilEmergency')}
-              >
-                Urgent Sample (Tamil)
-              </Button>
-            </div>
-
-            <Button
-              variant="secondary"
+              variant={liteMode ? 'success' : 'secondary'}
               size="lg"
-              fullWidth={true}
-              onClick={() => setShowLogin(true)}
+              onClick={() => onToggleLiteMode?.()}
             >
-              Staff Sign In (Nurse / Doctor)
+              {liteMode ? 'Lite mode: ON' : 'Lite mode: OFF'}
             </Button>
           </div>
-        </Card>
+        )}
 
-        {/* Right Column (0.75fr): Clay 3D Mic Visual Anchor */}
-        <Card elevation={3} title="Voice-First Intake Anchor">
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '0.75rem 0 0.25rem 0' }}>
-            <MicOrb3D
-              status="idle"
-              onClick={handleTryDemo}
-              label="Tap to start intake"
-            />
-            <p style={{ margin: '0.75rem 0 0 0', textAlign: 'center', fontSize: '0.92rem', color: COLORS.textSecondary, lineHeight: 1.5 }}>
-              Speaks slowly in Hindi &amp; Tamil with Hinglish/Tanglish support.
-            </p>
-          </div>
-        </Card>
+        {!speechSupported && (
+          <UnsupportedBrowserScreen onTrySamplePatient={onSelectSamplePatient} />
+        )}
+
+        {/* Giant Native-Script Prompt */}
+        <h1
+          style={{
+            margin: 0,
+            textAlign: 'center',
+            fontFamily: TYPE_SCALE.displayFontFamily,
+            fontWeight: '800',
+            fontSize: 'clamp(2.25rem, 8vw, 3.25rem)',
+            lineHeight: 1.15,
+            color: COLORS.ink,
+            letterSpacing: '-0.01em'
+          }}
+        >
+          बोलिए · பேசுங்கள்
+        </h1>
+
+        {demoError && <StatusBanner status="error" message={demoError} />}
+
+        {/* Hero 3D Mic centered inside printed perforated Token Slip (>= 45vh on phones) */}
+        <MicOrb3D
+          status="idle"
+          hero={true}
+          showLiteToggle={false}
+          liteMode={liteMode}
+          onToggleLiteMode={onToggleLiteMode}
+          onClick={() => launchDemo('nurse', 'hi')}
+          label="Aarogya Vani"
+        />
+
+        {/* Two very large Language Keys labelled in native script ONLY */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.9rem' }}>
+          <KeyButton
+            tone="neutral"
+            fullWidth={true}
+            disabled={isLoadingDemo}
+            onClick={() => launchDemo('nurse', 'hi')}
+          >
+            हिन्दी
+          </KeyButton>
+          <KeyButton
+            tone="neutral"
+            fullWidth={true}
+            disabled={isLoadingDemo}
+            onClick={() => launchDemo('nurse', 'ta')}
+          >
+            தமிழ்
+          </KeyButton>
+        </div>
+
+        {/* Primary Evaluator Key */}
+        <Button
+          variant="primary"
+          size="xl"
+          fullWidth={true}
+          disabled={isLoadingDemo}
+          onClick={() => launchDemo('nurse')}
+        >
+          {isLoadingDemo ? 'Starting Demo...' : 'Try the demo'}
+        </Button>
+
+        {/* Small Clearly Secondary Sample Row */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+          <Button
+            variant="secondary"
+            size="lg"
+            onClick={() => onSelectSamplePatient?.('hindiFever')}
+          >
+            Sample patient
+          </Button>
+          <Button
+            variant="danger"
+            size="lg"
+            onClick={() => onSelectSamplePatient?.('tamilEmergency')}
+          >
+            Urgent sample
+          </Button>
+        </div>
+
+        {/* Plain Text Links: Staff sign in + About this prototype */}
+        <div style={{ display: 'flex', justifyContent: 'center', gap: '1.5rem', flexWrap: 'wrap', paddingTop: '0.25rem' }}>
+          <button
+            type="button"
+            className="av-link-btn"
+            onClick={() => setShowLogin(true)}
+            style={{
+              background: 'none',
+              border: 'none',
+              minHeight: '56px',
+              padding: '0 0.5rem',
+              color: COLORS.ink,
+              fontFamily: TYPE_SCALE.fontFamily,
+              fontWeight: '800',
+              fontSize: '1rem',
+              textDecoration: 'underline',
+              textUnderlineOffset: '4px',
+              cursor: 'pointer'
+            }}
+          >
+            Staff sign in
+          </button>
+
+          <button
+            type="button"
+            className="av-link-btn"
+            aria-expanded={showAbout}
+            onClick={() => setShowAbout(prev => !prev)}
+            style={{
+              background: 'none',
+              border: 'none',
+              minHeight: '56px',
+              padding: '0 0.5rem',
+              color: COLORS.textSecondary,
+              fontFamily: TYPE_SCALE.fontFamily,
+              fontWeight: '700',
+              fontSize: '1rem',
+              textDecoration: 'underline',
+              textUnderlineOffset: '4px',
+              cursor: 'pointer'
+            }}
+          >
+            About this prototype
+          </button>
+        </div>
+
+        {/* Judge Explanation Drawer */}
+        {showAbout && (
+          <section
+            aria-label="About this prototype"
+            style={{
+              backgroundColor: COLORS.bgCard,
+              border: `3px solid ${COLORS.ink}`,
+              borderRadius: RADIUS,
+              boxShadow: '4px 4px 0 #13221C',
+              padding: '1rem 1.15rem',
+              fontSize: '0.95rem',
+              lineHeight: 1.55,
+              color: COLORS.ink
+            }}
+          >
+            <strong style={{ display: 'block', marginBottom: '0.35rem' }}>Aarogya Vani — Village Clinic Voice Intake</strong>
+            Patients speak naturally in Hindi or Tamil (or mixed Hinglish/Tanglish). The system asks up to 8 adaptive follow-up questions aloud, flags chest-pain/breathing/fainting/bleeding emergencies to the nurse immediately, reads back a short summary for YES/NO confirmation, and saves an encrypted English record for the doctor. Live speech in Chrome sends audio to Google; offline mode and typing fallbacks keep clinics running.
+          </section>
+        )}
+
+        {/* Strict One-Line Footer */}
+        <footer style={{ textAlign: 'center', fontSize: '0.88rem', fontWeight: '700', color: COLORS.ink, paddingTop: '0.25rem' }}>
+          Pre-consultation intake. Not medical advice. Demo data only.
+        </footer>
       </div>
     </div>
   );

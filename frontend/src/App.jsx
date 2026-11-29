@@ -14,8 +14,16 @@ export default function App() {
   const [urgentSessions, setUrgentSessions] = useState([]);
   const [summaries, setSummaries] = useState([]);
   const [activeSessionMeta, setActiveSessionMeta] = useState(null);
+  const [liteMode, setLiteMode] = useState(false);
 
-  const handleStartDemo = (role) => {
+  const handleStartDemo = (role = 'nurse', language = null) => {
+    if (language) {
+      setSelectedLanguage(language);
+      setIsSampleMode(false);
+      setActiveSessionMeta(null);
+      setCurrentScreen('patientVoice');
+      return;
+    }
     setCurrentScreen(role === 'doctor' ? 'doctor' : 'nurse');
   };
 
@@ -50,104 +58,14 @@ export default function App() {
   };
 
   const { user } = getAuthSession();
-  // Developer / station nav appears ONLY on Landing when not in an active patient session
-  const showLandingHeader = currentScreen === 'landing';
 
   return (
-    <div style={{ minHeight: '100vh', color: COLORS.textPrimary, fontFamily: TYPE_SCALE.fontFamily }}>
-      {showLandingHeader && (
-        <header
-          style={{
-            backgroundColor: 'rgba(255, 254, 250, 0.92)',
-            borderBottom: `1px solid ${COLORS.borderCard}`,
-            padding: '0.85rem 1.5rem',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '0.75rem'
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <div
-              style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '10px',
-                backgroundColor: COLORS.primary,
-                color: '#FFFFFF',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontWeight: '800',
-                fontFamily: TYPE_SCALE.displayFontFamily,
-                boxShadow: `0 3px 0 ${COLORS.primaryLip}`
-              }}
-            >
-              अ
-            </div>
-            <strong style={{ fontSize: '1.2rem', color: COLORS.textPrimary, fontFamily: TYPE_SCALE.displayFontFamily }}>
-              Aarogya Vani <span style={{ fontWeight: '600', color: COLORS.primary }}>• आरोग्य वाणी</span>
-            </strong>
-          </div>
-          {!activeSessionMeta && (
-            <nav aria-label="Quick navigation" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => setCurrentScreen('landing')}
-                style={{
-                  minHeight: '40px',
-                  padding: '0.4rem 0.9rem',
-                  borderRadius: '10px',
-                  border: `1px solid ${COLORS.borderCard}`,
-                  background: COLORS.marigoldBg,
-                  color: COLORS.marigoldText,
-                  fontWeight: '700',
-                  cursor: 'pointer'
-                }}
-              >
-                Home
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentScreen('nurse')}
-                style={{
-                  minHeight: '40px',
-                  padding: '0.4rem 0.9rem',
-                  borderRadius: '10px',
-                  border: `1px solid ${COLORS.borderCard}`,
-                  background: COLORS.bgCard,
-                  color: COLORS.textPrimary,
-                  fontWeight: '600',
-                  cursor: 'pointer'
-                }}
-              >
-                Nurse Desk
-              </button>
-              <button
-                type="button"
-                onClick={() => setCurrentScreen('doctor')}
-                style={{
-                  minHeight: '40px',
-                  padding: '0.4rem 0.9rem',
-                  borderRadius: '10px',
-                  border: `1px solid ${COLORS.borderCard}`,
-                  background: COLORS.bgCard,
-                  color: COLORS.textPrimary,
-                  fontWeight: '600',
-                  cursor: 'pointer'
-                }}
-              >
-                Doctor Desk
-              </button>
-            </nav>
-          )}
-        </header>
-      )}
-
+    <div style={{ minHeight: '100vh', backgroundColor: COLORS.bgTable, color: COLORS.textPrimary, fontFamily: TYPE_SCALE.fontFamily }}>
       <main>
         {currentScreen === 'landing' && (
           <LandingScreen
+            liteMode={liteMode}
+            onToggleLiteMode={() => setLiteMode(prev => !prev)}
             onStartDemo={handleStartDemo}
             onSelectSamplePatient={handleSelectSample}
           />
@@ -169,6 +87,8 @@ export default function App() {
             isSample={isSampleMode}
             sampleKey={sampleKey}
             sessionMeta={activeSessionMeta}
+            liteMode={liteMode}
+            onToggleLiteMode={() => setLiteMode(prev => !prev)}
             onUrgentAlert={handleUrgentAlert}
             onComplete={handlePatientComplete}
             onBackToNurse={() => {

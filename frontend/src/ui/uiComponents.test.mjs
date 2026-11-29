@@ -40,8 +40,8 @@ console.log('\n===============================================================')
 console.log('   FRONTEND /ui & /screens COMPONENT TESTS (PERSON C)');
 console.log('===============================================================\n');
 
-test('UI-01: Design tokens use grounded warm palette and offline Noto Devanagari/Tamil fonts', () => {
-  assert.equal(COLORS.bgTable, '#F7F3EC');
+test('UI-01: Design tokens use painted government clinic palette and self-hosted Noto Devanagari/Tamil 800 fonts', () => {
+  assert.equal(COLORS.bgTable, '#C9E8D8');
   assert.ok(TYPE_SCALE.fontFamily.includes('Plus Jakarta Sans'));
   assert.ok(TYPE_SCALE.fontFamily.includes('Noto Sans Devanagari'));
   assert.ok(TYPE_SCALE.fontFamily.includes('Noto Sans Tamil'));
@@ -86,19 +86,24 @@ test('UI-05: StatusBanner renders aria-live="assertive" for urgent and "polite" 
 test('UI-06: MicOrb3D falls back to CSS-only when liteMode, low memory/cores, or no WebGL', () => {
   assert.equal(shouldUseCssMicFallback({ liteMode: true }), true);
   assert.equal(shouldUseCssMicFallback({ liteMode: false }), true); // No WebGL in Node SSR
-  const html = renderToStaticMarkup(React.createElement(MicOrb3D, { status: 'listening', liteMode: true }));
+  const html = renderToStaticMarkup(React.createElement(MicOrb3D, { status: 'listening', liteMode: true, showLiteToggle: true }));
   assert.ok(html.includes('role="status"'));
   assert.ok(html.includes('aria-live="polite"'));
+  assert.ok(html.includes('av-token-slip'));
   assert.ok(html.includes('Lite mode: ON (CSS)'));
 });
 
-test('UI-07: LandingScreen renders Hindi/Tamil titles, Try the demo, and offline sample buttons', () => {
+test('UI-07: LandingScreen renders native बोलिए · பேசுங்கள், native हिन्दी/தமிழ் keys, Try the demo, and secondary samples', () => {
   const html = renderToStaticMarkup(React.createElement(LandingScreen, {}));
-  assert.ok(html.includes('Aarogya Vani'));
-  assert.ok(html.includes('आरोग्य वाणी'));
-  assert.ok(html.includes('ஆரோக்கிய வாணி'));
+  assert.ok(html.includes('बोलिए · பேசுங்கள்'));
+  assert.ok(html.includes('हिन्दी'));
+  assert.ok(html.includes('தமிழ்'));
   assert.ok(html.includes('Try the demo'));
-  assert.ok(html.includes('Try a sample patient'));
+  assert.ok(html.includes('Sample patient'));
+  assert.ok(html.includes('Urgent sample'));
+  assert.ok(html.includes('Staff sign in'));
+  assert.ok(html.includes('About this prototype'));
+  assert.ok(html.includes('Pre-consultation intake. Not medical advice. Demo data only.'));
 });
 
 test('UI-08: NurseScreen renders large Hindi/Tamil KeyButtons and urgent alert list', () => {
@@ -160,12 +165,12 @@ test('UI-11: LoginScreen displays email/password fields and demo data notice', (
   assert.ok(html.includes('type="password"'));
 });
 
-test('UI-12: LandingScreen uses asymmetric layout with MicOrb3D anchor and Demo data notice', () => {
+test('UI-12: LandingScreen focuses on single hero token slip with Settings gear and no two-card layout', () => {
   const html = renderToStaticMarkup(React.createElement(LandingScreen, {}));
-  assert.ok(html.includes('Voice-First Intake Anchor'));
-  assert.ok(html.includes('Demo data only'));
-  assert.ok(html.includes('Try the demo'));
-  assert.ok(html.includes('Try a sample patient'));
+  assert.ok(html.includes('av-token-slip'));
+  assert.ok(html.includes('aria-label="Settings"'));
+  assert.ok(html.includes('Pre-consultation intake. Not medical advice. Demo data only.'));
+  assert.equal(html.includes('Voice-First Intake Anchor'), false);
 });
 
 test('UI-13: NurseScreen renders transcript correction, fallback typing, and delete data controls', () => {

@@ -1,17 +1,17 @@
 import React from 'react';
-import { COLORS, TYPE_SCALE } from './tokens';
+import { COLORS, RADIUS, TYPE_SCALE } from './tokens';
 
 const STATUS_META = {
-  idle: { icon: '🎙️', label: 'Ready to listen', bg: COLORS.bgInset, border: COLORS.borderCard, color: COLORS.textPrimary },
-  listening: { icon: '🎙️', label: 'Listening now...', bg: '#E5F2EC', border: COLORS.primary, color: COLORS.primary },
-  thinking: { icon: '⏳', label: 'Processing your words...', bg: COLORS.bgInset, border: COLORS.borderCard, color: COLORS.textPrimary },
-  speaking: { icon: '🔊', label: 'Speaking aloud...', bg: COLORS.marigoldBg, border: COLORS.marigold, color: COLORS.marigoldText },
-  urgent: { icon: '🚨', label: 'URGENT: Tell the nurse right now', bg: COLORS.dangerBg, border: COLORS.danger, color: COLORS.danger },
-  confirming: { icon: '✓', label: 'Please confirm your summary', bg: COLORS.bgInset, border: COLORS.primary, color: COLORS.textPrimary },
-  done: { icon: '✅', label: 'Intake saved', bg: '#E5F2EC', border: COLORS.primary, color: COLORS.primary },
-  error: { icon: '⚠️', label: 'Attention needed', bg: COLORS.warningBg, border: COLORS.warning, color: COLORS.warningLip },
-  unsupported: { icon: '🌐', label: 'Please open this app in Google Chrome', bg: COLORS.warningBg, border: COLORS.warning, color: COLORS.warningLip },
-  offline: { icon: '📴', label: 'Offline mode active', bg: COLORS.warningBg, border: COLORS.warning, color: COLORS.warningLip }
+  idle: { label: 'Ready to listen', bg: COLORS.bgCard, color: COLORS.ink },
+  listening: { label: 'Listening now...', bg: COLORS.bgInset, color: COLORS.teal },
+  thinking: { label: 'Processing your words...', bg: COLORS.bgCard, color: COLORS.ink },
+  speaking: { label: 'Speaking aloud...', bg: COLORS.warningBg, color: COLORS.ink },
+  urgent: { label: 'URGENT: Tell the nurse right now', bg: COLORS.dangerBg, color: COLORS.danger },
+  confirming: { label: 'Please confirm your summary', bg: COLORS.bgInset, color: COLORS.ink },
+  done: { label: 'Intake saved', bg: COLORS.bgInset, color: COLORS.teal },
+  error: { label: 'Attention needed', bg: COLORS.warningBg, color: COLORS.ink },
+  unsupported: { label: 'Please open this app in Google Chrome', bg: COLORS.warningBg, color: COLORS.ink },
+  offline: { label: 'Offline mode active', bg: COLORS.warningBg, color: COLORS.ink }
 };
 
 export function StatusBanner({ status = 'idle', message, isOffline = false }) {
@@ -28,30 +28,30 @@ export function StatusBanner({ status = 'idle', message, isOffline = false }) {
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: '0.75rem',
-        padding: '0.85rem 1rem',
-        borderRadius: '14px',
+        padding: '0.8rem 1rem',
+        borderRadius: RADIUS,
         backgroundColor: meta.bg,
-        border: `2px solid ${meta.border}`,
+        border: `3px solid ${COLORS.ink}`,
+        boxShadow: '4px 4px 0 #13221C',
         color: meta.color,
         fontFamily: TYPE_SCALE.fontFamily,
         fontWeight: '700',
-        fontSize: '1rem',
+        fontSize: '0.98rem',
         marginBottom: '1rem'
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-        <span aria-hidden="true" style={{ fontSize: '1.2rem' }}>{meta.icon}</span>
-        <span>{displayText}</span>
-      </div>
+      <span>{displayText}</span>
       {isOffline && (
         <span
           style={{
-            backgroundColor: COLORS.warning,
-            color: '#FFFFFF',
-            padding: '0.2rem 0.6rem',
-            borderRadius: '9999px',
-            fontSize: '0.8rem',
-            fontWeight: '800'
+            backgroundColor: COLORS.primary,
+            color: COLORS.ink,
+            border: `2px solid ${COLORS.ink}`,
+            padding: '0.15rem 0.55rem',
+            borderRadius: RADIUS,
+            fontSize: '0.78rem',
+            fontWeight: '800',
+            flexShrink: 0
           }}
         >
           OFFLINE

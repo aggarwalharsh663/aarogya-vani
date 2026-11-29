@@ -64,17 +64,15 @@ async function run() {
     await page.goto(`${BASE_URL}/?debug=1`, { waitUntil: 'networkidle' });
     await page.evaluate(async () => {
       const specs = [
-        '600 16px "Fraunces"',
-        '700 16px "Fraunces"',
         '500 16px "Plus Jakarta Sans"',
         '700 16px "Plus Jakarta Sans"',
         '800 16px "Plus Jakarta Sans"',
         '500 16px "Noto Sans Devanagari"',
         '600 16px "Noto Sans Devanagari"',
-        '700 16px "Noto Sans Devanagari"',
+        '800 16px "Noto Sans Devanagari"',
         '500 16px "Noto Sans Tamil"',
         '600 16px "Noto Sans Tamil"',
-        '700 16px "Noto Sans Tamil"'
+        '800 16px "Noto Sans Tamil"'
       ];
       await Promise.all(specs.map(s => document.fonts.load(s, 'Aa अ அ 123')));
     });
@@ -145,7 +143,7 @@ async function run() {
     attachListeners(samplePage);
 
     await samplePage.goto(BASE_URL, { waitUntil: 'networkidle' });
-    await samplePage.getByRole('button', { name: /Try a sample patient \(Hindi\)/i }).click();
+    await samplePage.getByRole('button', { name: /^Sample patient$/i }).click();
     await samplePage.getByText('SAMPLE DATA').first().waitFor({ timeout: 5000 });
     await samplePage.getByRole('button', { name: /सहमत हूँ/i }).click();
 
@@ -165,7 +163,7 @@ async function run() {
     attachListeners(urgentPage);
 
     await urgentPage.goto(BASE_URL, { waitUntil: 'networkidle' });
-    await urgentPage.getByRole('button', { name: /Urgent Sample \(Tamil\)/i }).click();
+    await urgentPage.getByRole('button', { name: /^Urgent sample$/i }).click();
     await urgentPage.getByRole('button', { name: /✓ சம்மதம்/i }).click();
     await urgentPage.getByRole('heading', { name: /உடனடியாக செவிலியரிடம் சொல்லுங்கள்/i }).waitFor({ timeout: 10000 });
     axeViolations.push(...(await auditScreen(urgentPage, 'PatientUrgentTakeover')));

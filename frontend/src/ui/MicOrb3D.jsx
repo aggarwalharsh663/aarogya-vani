@@ -1,5 +1,5 @@
 import React, { Suspense, useState, useEffect } from 'react';
-import { COLORS, TYPE_SCALE } from './tokens';
+import { COLORS, RADIUS, TYPE_SCALE } from './tokens';
 
 const LazyMicOrb3DCanvas = React.lazy(() => import('./MicOrb3DCanvas'));
 
@@ -32,39 +32,34 @@ function MicCssFallback({ status = 'idle' }) {
   const isListening = status === 'listening';
   const isSpeaking = status === 'speaking';
   const isUrgent = status === 'urgent';
-  const bg = isUrgent ? COLORS.dangerBg : isSpeaking ? COLORS.marigoldBg : isListening ? '#E5F2EC' : COLORS.bgCard;
-  const stroke = isUrgent ? COLORS.danger : isSpeaking ? COLORS.warning : COLORS.primary;
-  const lip = isUrgent ? COLORS.dangerLip : isSpeaking ? COLORS.warningLip : COLORS.primaryLip;
+  const fill = isUrgent ? COLORS.danger : isListening ? COLORS.primary : isSpeaking ? COLORS.teal : COLORS.teal;
+  const stroke = COLORS.ink;
 
   return (
     <div
       aria-hidden="true"
       className={isListening ? 'av-mic-css-listening' : ''}
       style={{
-        width: '132px',
-        height: '132px',
-        borderRadius: '50%',
-        backgroundColor: bg,
-        border: `4px solid ${stroke}`,
-        boxShadow: `inset 0 2px 0 rgba(255,255,255,0.7), 0 6px 0 ${lip}, 0 10px 18px rgba(28, 25, 23, 0.12)`,
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'center'
+        justifyContent: 'center',
+        padding: '1rem'
       }}
     >
       <svg
-        width="56"
-        height="56"
-        viewBox="0 0 24 24"
+        width="124"
+        height="156"
+        viewBox="0 0 64 80"
         fill="none"
         stroke={stroke}
-        strokeWidth="2.5"
+        strokeWidth="3.5"
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
-        <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-        <line x1="12" x2="12" y1="19" y2="22" />
+        <rect x="20" y="6" width="24" height="38" rx="12" fill={fill} />
+        <path d="M12 34v4a20 20 0 0 0 40 0v-4" />
+        <line x1="32" y1="58" x2="32" y2="72" />
+        <rect x="18" y="70" width="28" height="6" rx="3" fill={COLORS.primary} />
       </svg>
     </div>
   );
@@ -95,7 +90,9 @@ export function MicOrb3D({
   label = 'Tap to speak',
   liteMode: externalLiteMode = false,
   onToggleLiteMode,
-  showLiteToggle = true
+  showLiteToggle = false,
+  hero = true,
+  tokenChip = null
 }) {
   const [internalLite, setInternalLite] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -114,61 +111,68 @@ export function MicOrb3D({
     statusLabel = LOCALIZED_ORB_LABELS[language][status] || label || LOCALIZED_ORB_LABELS[language].idle;
   } else {
     statusLabel = isUrgent
-      ? 'URGENT — Tell the nurse now'
+      ? 'URGENT'
       : isListening
       ? 'Listening...'
       : status === 'speaking'
-      ? 'Speaking aloud...'
+      ? 'Speaking...'
       : status === 'thinking'
       ? 'Thinking...'
       : label;
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', margin: '0.75rem 0', fontFamily: TYPE_SCALE.fontFamily }}>
+    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', fontFamily: TYPE_SCALE.fontFamily }}>
       <button
         type="button"
         onClick={onClick}
         disabled={disabled}
         aria-label={statusLabel}
-        className="av-tactile-btn"
+        className="av-tactile-btn av-token-slip"
         style={{
+          minHeight: hero ? '45vh' : '240px',
           minWidth: '164px',
-          minHeight: '164px',
-          padding: '0.5rem',
-          borderRadius: '34px',
-          border: `2px solid ${isUrgent ? COLORS.danger : COLORS.borderCard}`,
-          backgroundColor: COLORS.bgCard,
-          boxShadow: `inset 0 2px 0 rgba(255,255,255,0.9), 0 7px 0 ${COLORS.secondaryLip}, 0 12px 24px rgba(28, 25, 23, 0.1)`,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
           cursor: disabled ? 'not-allowed' : 'pointer',
-          opacity: disabled ? 0.6 : 1
+          opacity: disabled ? 0.65 : 1,
+          backgroundColor: COLORS.bgCard,
+          color: COLORS.ink,
+          borderRadius: RADIUS
         }}
       >
-        {useCss ? (
-          <MicCssFallback status={status} />
-        ) : (
-          <Suspense fallback={<MicCssFallback status={status} />}>
-            <LazyMicOrb3DCanvas status={status} onContextLost={() => setWebglFailed(true)} />
-          </Suspense>
+        {tokenChip && (
+          <div style={{ fontSize: '0.85rem', fontWeight: '800', letterSpacing: '0.08em', textTransform: 'uppercase', color: COLORS.textSecondary, marginBottom: '0.35rem' }}>
+            {tokenChip}
+          </div>
         )}
-      </button>
+        <div className="av-token-perf-top" aria-hidden="true" />
 
-      <div
-        role="status"
-        aria-live="polite"
-        style={{
-          marginTop: '0.85rem',
-          fontSize: '1.15rem',
-          fontWeight: '700',
-          color: isUrgent ? COLORS.danger : COLORS.textPrimary,
-          textAlign: 'center'
-        }}
-      >
-        {statusLabel}
-      </div>
+        <div style={{ flex: 1, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          {useCss ? (
+            <MicCssFallback status={status} />
+          ) : (
+            <Suspense fallback={<MicCssFallback status={status} />}>
+              <LazyMicOrb3DCanvas status={status} onContextLost={() => setWebglFailed(true)} />
+            </Suspense>
+          )}
+        </div>
+
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            marginTop: '0.5rem',
+            fontFamily: TYPE_SCALE.displayFontFamily,
+            fontSize: '1.25rem',
+            fontWeight: '800',
+            color: isUrgent ? COLORS.danger : COLORS.ink,
+            textAlign: 'center'
+          }}
+        >
+          {statusLabel}
+        </div>
+
+        <div className="av-token-perf-bottom" aria-hidden="true" />
+      </button>
 
       {showLiteToggle && (
         <button
@@ -178,14 +182,14 @@ export function MicOrb3D({
             else setInternalLite(prev => !prev);
           }}
           style={{
-            marginTop: '0.45rem',
-            minHeight: '36px',
-            padding: '0.2rem 0.75rem',
-            borderRadius: '9999px',
-            border: `1px solid ${COLORS.borderCard}`,
-            backgroundColor: COLORS.bgInset,
-            color: COLORS.textSecondary,
-            fontSize: '0.8rem',
+            marginTop: '0.6rem',
+            minHeight: '40px',
+            padding: '0.3rem 0.85rem',
+            borderRadius: RADIUS,
+            border: `2px solid ${COLORS.ink}`,
+            backgroundColor: COLORS.bgCard,
+            color: COLORS.ink,
+            fontSize: '0.85rem',
             fontWeight: '700',
             cursor: 'pointer'
           }}

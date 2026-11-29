@@ -1,5 +1,5 @@
 import React from 'react';
-import { COLORS, TYPE_SCALE } from './tokens';
+import { COLORS, RADIUS, TYPE_SCALE } from './tokens';
 
 export function Button({
   children,
@@ -14,34 +14,24 @@ export function Button({
 }) {
   const variants = {
     primary: {
-      backgroundColor: COLORS.primary,
-      color: '#FFFFFF',
-      boxShadow: `inset 0 2px 0 rgba(255,255,255,0.28), 0 5px 0 ${COLORS.primaryLip}, 0 8px 16px rgba(28, 25, 23, 0.14)`,
-      border: `1px solid ${COLORS.primaryLip}`
+      backgroundColor: COLORS.primary, // Turmeric yellow primary key
+      color: COLORS.ink
     },
     secondary: {
       backgroundColor: COLORS.bgCard,
-      color: COLORS.textPrimary,
-      boxShadow: `inset 0 2px 0 rgba(255,255,255,0.9), 0 4px 0 ${COLORS.secondaryLip}, 0 6px 12px rgba(28, 25, 23, 0.08)`,
-      border: `1px solid ${COLORS.borderCard}`
+      color: COLORS.ink
     },
     success: {
-      backgroundColor: COLORS.success,
-      color: '#FFFFFF',
-      boxShadow: `inset 0 2px 0 rgba(255,255,255,0.28), 0 5px 0 ${COLORS.successLip}, 0 8px 16px rgba(28, 25, 23, 0.14)`,
-      border: `1px solid ${COLORS.successLip}`
+      backgroundColor: COLORS.teal,
+      color: '#FFFFFF'
     },
     danger: {
       backgroundColor: COLORS.danger,
-      color: '#FFFFFF',
-      boxShadow: `inset 0 2px 0 rgba(255,255,255,0.26), 0 5px 0 ${COLORS.dangerLip}, 0 8px 16px rgba(28, 25, 23, 0.14)`,
-      border: `1px solid ${COLORS.dangerLip}`
+      color: '#FFFFFF'
     },
     warning: {
-      backgroundColor: COLORS.warning,
-      color: '#FFFFFF',
-      boxShadow: `inset 0 2px 0 rgba(255,255,255,0.26), 0 5px 0 ${COLORS.warningLip}, 0 8px 16px rgba(28, 25, 23, 0.14)`,
-      border: `1px solid ${COLORS.warningLip}`
+      backgroundColor: COLORS.primary,
+      color: COLORS.ink
     }
   };
 
@@ -53,16 +43,18 @@ export function Button({
     justifyContent: 'center',
     gap: '0.5rem',
     fontFamily: TYPE_SCALE.fontFamily,
-    fontWeight: '700',
-    borderRadius: '14px',
+    fontWeight: '800',
+    borderRadius: RADIUS,
+    border: `3px solid ${COLORS.ink}`,
+    boxShadow: '4px 4px 0 #13221C',
     cursor: disabled ? 'not-allowed' : 'pointer',
     opacity: disabled ? 0.55 : 1,
     width: fullWidth ? '100%' : 'auto',
     textAlign: 'center',
-    minHeight: size === 'xl' ? '68px' : '56px',
-    padding: size === 'xl' ? '1rem 1.75rem' : '0.75rem 1.35rem',
-    fontSize: size === 'xl' ? '1.25rem' : '1.05rem',
-    lineHeight: 1.25
+    minHeight: size === 'xl' ? '64px' : '56px',
+    padding: size === 'xl' ? '0.9rem 1.5rem' : '0.7rem 1.25rem',
+    fontSize: size === 'xl' ? '1.2rem' : '1rem',
+    lineHeight: 1.2
   };
 
   return (

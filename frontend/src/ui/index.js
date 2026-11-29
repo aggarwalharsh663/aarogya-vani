@@ -1,6 +1,6 @@
 import './designSystem.css';
 
-export { COLORS, SPACING, TYPE_SCALE, ELEVATION, MOTION } from './tokens';
+export { COLORS, RADIUS, SPACING, TYPE_SCALE, ELEVATION, MOTION } from './tokens';
 export { Button } from './Button';
 export { KeyButton } from './KeyButton';
 export { Card } from './Card';
