@@ -11,7 +11,7 @@ function getLanguageConfig(langCode) {
     return languages.hi;
   }
   const code = langCode.trim().toLowerCase().slice(0, 2);
-  return languages[code] || languages.hi;
+  return Object.prototype.hasOwnProperty.call(languages, code) ? languages[code] : languages.hi;
 }
 
 function registerLanguage(config) {
@@ -19,6 +19,9 @@ function registerLanguage(config) {
     throw new Error('Invalid language config: "code" string is required');
   }
   const code = config.code.trim().toLowerCase().slice(0, 2);
+  if (!/^[a-z]{2}$/.test(code)) {
+    throw new Error('Invalid language code: must be 2 ASCII letters');
+  }
   languages[code] = config;
   return languages[code];
 }

@@ -61,7 +61,7 @@ export function useVoiceSession(language = 'hi') {
 
   const processPatientInput = useCallback((text, confidence = 1.0) => {
     const cfg = getLanguageConfig(language);
-    const cleanText = typeof text === 'string' ? text.trim() : '';
+    const cleanText = typeof text === 'string' ? text.trim().slice(0, 5000) : '';
     setTranscript(cleanText);
     updateStatus('thinking');
 

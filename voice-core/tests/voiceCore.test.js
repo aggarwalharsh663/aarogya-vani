@@ -301,6 +301,12 @@ test('VC-30: Security - prototype-like keys in text do not pollute extractedStat
   assert.strictEqual(turn.extractedState.fever, 'Reported');
 });
 
+test('VC-31: Security - registerLanguage rejects invalid or prototype-polluting language codes', () => {
+  assert.throws(() => registerLanguage({ code: '__proto__' }), /Invalid language code/);
+  assert.throws(() => registerLanguage({ code: '12' }), /Invalid language code/);
+  assert.strictEqual(getLanguageConfig('toString').code, 'hi');
+});
+
 console.log('\n===============================================================');
 console.log(` VOICE-CORE TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

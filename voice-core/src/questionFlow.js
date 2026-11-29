@@ -19,7 +19,18 @@ function nextQuestion({
   askedCount = 0
 } = {}) {
   const langConfig = getLanguageConfig(language);
+  const safeIndex = Number.isInteger(currentQuestionIndex) && currentQuestionIndex >= 0 ? currentQuestionIndex : 0;
+  const safeAskedCount = Number.isInteger(askedCount) && askedCount >= 0 ? askedCount : 0;
   const safeTranscript = typeof transcript === 'string' ? transcript.trim().slice(0, 5000) : '';
+
+  const safeExtractedState = {};
+  if (extractedState && typeof extractedState === 'object') {
+    for (const [k, v] of Object.entries(extractedState)) {
+      if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') {
+        safeExtractedState[k] = v;
+      }
+    }
+  }
 
   // 1. Always check red flags first (even on lower confidence if clearly stated)
   const redFlagCheck = detectRedFlags(safeTranscript, language);
@@ -31,7 +42,7 @@ function nextQuestion({
       completed: true,
       nextQuestion: null,
       extractedState: {
-        ...extractedState,
+        ...safeExtractedState,
         redFlags: redFlagCheck.flags
       }
     };
@@ -39,22 +50,22 @@ function nextQuestion({
 
   // 2. Handle low-confidence speech: do not advance question, prompt patient to repeat closer
   if (typeof confidence === 'number' && confidence < LOW_CONFIDENCE_THRESHOLD) {
-    const currentQ = langConfig.questions[currentQuestionIndex] || langConfig.questions[0];
+    const currentQ = langConfig.questions[safeIndex] || langConfig.questions[0];
     return {
       urgent: false,
       redFlag: null,
       lowConfidence: true,
       promptText: langConfig.lowConfidence,
       completed: false,
-      nextQuestionIndex: currentQuestionIndex,
+      nextQuestionIndex: safeIndex,
       nextQuestion: currentQ ? { id: currentQ.id, text: currentQ.text, shortText: currentQ.shortText } : null,
-      extractedState: { ...extractedState }
+      extractedState: safeExtractedState
     };
   }
 
   // 3. Extract any slots mentioned in free-form speech and merge into state
   const newlyExtracted = extractSlots(safeTranscript, language);
-  const updatedState = { ...extractedState };
+  const updatedState = { ...safeExtractedState };
   for (const [key, val] of Object.entries(newlyExtracted)) {
     if (val && !updatedState[key]) {
       updatedState[key] = val;
@@ -62,16 +73,16 @@ function nextQuestion({
   }
 
   // Record explicit answer for the current question slot if not already filled
-  const currentQ = langConfig.questions[currentQuestionIndex];
+  const currentQ = langConfig.questions[safeIndex];
   if (currentQ && safeTranscript.length > 0 && !updatedState[currentQ.id]) {
     updatedState[currentQ.id] = safeTranscript;
   }
 
-  const nextAskedCount = askedCount + 1;
+  const nextAskedCount = safeAskedCount + 1;
   const maxLimit = Math.min(langConfig.questions.length, MAX_QUESTIONS);
 
   // 4. Find next unanswered question, skipping any slot already answered
-  let nextIndex = currentQuestionIndex + 1;
+  let nextIndex = safeIndex + 1;
   while (nextIndex < maxLimit && updatedState[langConfig.questions[nextIndex].id]) {
     nextIndex++;
   }
