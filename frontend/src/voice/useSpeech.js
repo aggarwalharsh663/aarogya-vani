@@ -1,6 +1,6 @@
-// Speech recognition and synthesis hook
-// Primary: Web Speech API (SpeechRecognition + speechSynthesis)
-// Fallback: Offline scripted engine or nurse-assisted typing after 2 failures
+// Internal Web Speech API & Offline Speech Engine helper for Person B
+// Primary: Browser SpeechRecognition + speechSynthesis
+// Fallback: Offline scripted engine or nurse-assisted typing after 2 failures / mic denial
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { OfflineSpeechEngine } from './offlineEngine';
@@ -10,59 +10,117 @@ export function useSpeech({ language = 'hi', onResult, onSilenceTimeout, onError
   const [isSupported, setIsSupported] = useState(true);
   const [transcript, setTranscript] = useState('');
   const [failureCount, setFailureCount] = useState(0);
-  const [isOfflineMode, setIsOfflineMode] = useState(false);
+  const [isOfflineMode, setIsOfflineMode] = useState(() => (typeof navigator !== 'undefined' ? !navigator.onLine : false));
 
   const recognitionRef = useRef(null);
   const silenceTimerRef = useRef(null);
+  const isListeningRef = useRef(false);
+  const failureCountRef = useRef(0);
   const offlineEngineRef = useRef(null);
 
-  // Check browser speech recognition support
+  const onResultRef = useRef(onResult);
+  const onSilenceRef = useRef(onSilenceTimeout);
+  const onErrorRef = useRef(onError);
+
   useEffect(() => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    onResultRef.current = onResult;
+    onSilenceRef.current = onSilenceTimeout;
+    onErrorRef.current = onError;
+  }, [onResult, onSilenceTimeout, onError]);
+
+  // Check browser SpeechRecognition support & online/offline events
+  useEffect(() => {
+    const SpeechRecognition = typeof window !== 'undefined'
+      ? (window.SpeechRecognition || window.webkitSpeechRecognition)
+      : null;
     if (!SpeechRecognition) {
       setIsSupported(false);
     }
+
+    const handleOffline = () => setIsOfflineMode(true);
+    const handleOnline = () => setIsOfflineMode(false);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('offline', handleOffline);
+      window.addEventListener('online', handleOnline);
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('offline', handleOffline);
+        window.removeEventListener('online', handleOnline);
+      }
+      if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
+      if (recognitionRef.current) {
+        try { recognitionRef.current.abort(); } catch {}
+      }
+    };
   }, []);
 
-  // Clean silence timer
-  const resetSilenceTimer = useCallback(() => {
+  const clearSilenceTimer = useCallback(() => {
     if (silenceTimerRef.current) {
       clearTimeout(silenceTimerRef.current);
-    }
-    silenceTimerRef.current = setTimeout(() => {
-      if (isListening && onSilenceTimeout) {
-        onSilenceTimeout();
-      }
-    }, 6000); // 6-second silence timeout
-  }, [isListening, onSilenceTimeout]);
-
-  // Text-To-Speech (SpeechSynthesis)
-  const speakText = useCallback((text, langCode = 'hi') => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = langCode === 'ta' ? 'ta-IN' : 'hi-IN';
-      utterance.rate = 0.85; // Speak slowly for rural elder accessibility
-      window.speechSynthesis.speak(utterance);
+      silenceTimerRef.current = null;
     }
   }, []);
 
-  // Start Speech Recognition
+  const resetSilenceTimer = useCallback(() => {
+    clearSilenceTimer();
+    silenceTimerRef.current = setTimeout(() => {
+      if (isListeningRef.current && onSilenceRef.current) {
+        onSilenceRef.current();
+      }
+    }, 6000); // 6-second silence timeout
+  }, [clearSilenceTimer]);
+
+  // Text-To-Speech (slow rate 0.85 for rural older adults)
+  const speakText = useCallback((text, langCode = 'hi', onDone) => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window && text) {
+      try {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = langCode === 'ta' ? 'ta-IN' : 'hi-IN';
+        utterance.rate = 0.85;
+        if (typeof onDone === 'function') {
+          utterance.onend = onDone;
+          utterance.onerror = onDone;
+        }
+        window.speechSynthesis.speak(utterance);
+        return;
+      } catch {}
+    }
+    if (typeof onDone === 'function') {
+      onDone();
+    }
+  }, []);
+
+  const stopListening = useCallback(() => {
+    isListeningRef.current = false;
+    setIsListening(false);
+    clearSilenceTimer();
+    if (recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch {}
+    }
+  }, [clearSilenceTimer]);
+
   const startListening = useCallback(() => {
+    // Offline scripted mode
     if (isOfflineMode && offlineEngineRef.current) {
+      isListeningRef.current = true;
       setIsListening(true);
       setTimeout(() => {
         const step = offlineEngineRef.current.simulateNextResponse();
+        isListeningRef.current = false;
         setIsListening(false);
-        if (step && onResult) {
+        if (step && onResultRef.current) {
           setTranscript(step.response);
-          onResult(step.response, step.confidence || 0.95);
+          onResultRef.current(step.response, step.confidence || 0.95);
         }
-      }, 1500);
+      }, 900);
       return;
     }
 
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SpeechRecognition = typeof window !== 'undefined'
+      ? (window.SpeechRecognition || window.webkitSpeechRecognition)
+      : null;
     if (!SpeechRecognition) {
       setIsSupported(false);
       return;
@@ -75,6 +133,7 @@ export function useSpeech({ language = 'hi', onResult, onSilenceTimeout, onError
       recognition.lang = language === 'ta' ? 'ta-IN' : 'hi-IN';
 
       recognition.onstart = () => {
+        isListeningRef.current = true;
         setIsListening(true);
         resetSilenceTimer();
       };
@@ -87,46 +146,62 @@ export function useSpeech({ language = 'hi', onResult, onSilenceTimeout, onError
         setTranscript(resultTranscript);
 
         if (event.results[current].isFinal) {
+          isListeningRef.current = false;
           setIsListening(false);
+          clearSilenceTimer();
+          failureCountRef.current = 0;
           setFailureCount(0);
-          if (onResult) {
-            onResult(resultTranscript, confidence);
+          if (onResultRef.current) {
+            onResultRef.current(resultTranscript, confidence);
           }
         }
       };
 
       recognition.onerror = (event) => {
+        isListeningRef.current = false;
         setIsListening(false);
-        const newCount = failureCount + 1;
-        setFailureCount(newCount);
-        if (onError) {
-          onError(event.error, newCount);
+        clearSilenceTimer();
+        const nextCount = failureCountRef.current + 1;
+        failureCountRef.current = nextCount;
+        setFailureCount(nextCount);
+        if (event.error === 'network') {
+          setIsOfflineMode(true);
+        }
+        if (onErrorRef.current) {
+          onErrorRef.current(event.error, nextCount);
         }
       };
 
       recognition.onend = () => {
+        isListeningRef.current = false;
         setIsListening(false);
-        if (silenceTimerRef.current) {
-          clearTimeout(silenceTimerRef.current);
-        }
+        clearSilenceTimer();
       };
 
       recognitionRef.current = recognition;
       recognition.start();
     } catch (err) {
+      isListeningRef.current = false;
       setIsListening(false);
-      setFailureCount((prev) => prev + 1);
+      const nextCount = failureCountRef.current + 1;
+      failureCountRef.current = nextCount;
+      setFailureCount(nextCount);
+      if (onErrorRef.current) {
+        onErrorRef.current(err.message || 'recognition_start_failed', nextCount);
+      }
     }
-  }, [language, isOfflineMode, failureCount, onResult, onError, resetSilenceTimer]);
+  }, [language, isOfflineMode, resetSilenceTimer, clearSilenceTimer]);
 
-  const stopListening = useCallback(() => {
-    if (recognitionRef.current) {
-      recognitionRef.current.stop();
-    }
-    setIsListening(false);
-    if (silenceTimerRef.current) {
-      clearTimeout(silenceTimerRef.current);
-    }
+  const recordFailure = useCallback((reason = 'low_confidence') => {
+    const nextCount = failureCountRef.current + 1;
+    failureCountRef.current = nextCount;
+    setFailureCount(nextCount);
+    return nextCount;
+  }, []);
+
+  const resetFailures = useCallback(() => {
+    failureCountRef.current = 0;
+    setFailureCount(0);
   }, []);
 
   const enableOfflineMode = useCallback((sampleFlowKey = 'hindiFever') => {
@@ -143,6 +218,8 @@ export function useSpeech({ language = 'hi', onResult, onSilenceTimeout, onError
     startListening,
     stopListening,
     speakText,
+    recordFailure,
+    resetFailures,
     enableOfflineMode
   };
 }

@@ -5,7 +5,7 @@
   "main": "src/index.js",
   "type": "commonjs",
   "scripts": {
-    "test": "node -e \"const core = require('./src'); console.log('voice-core loaded successfully, supported languages:', Object.keys(core.languages));\""
+    "test": "node tests/voiceCore.test.js"
   },
   "keywords": [
     "voice",

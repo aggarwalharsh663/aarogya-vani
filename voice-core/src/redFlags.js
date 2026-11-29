@@ -1,6 +1,7 @@
 // Red-flag detection rules for emergency medical referral
 // Pure rule-based detection for critical emergency conditions
 // NEVER diagnoses, only triggers immediate nurse referral
+const { getLanguageConfig } = require('./languages');
 
 const RED_FLAGS = [
   {
@@ -9,17 +10,18 @@ const RED_FLAGS = [
     description: 'Chest pain with sweating / heavy chest',
     keywords: [
       // English
-      'chest pain', 'heart pain', 'sweating', 'chest pressure', 'tightness in chest', 'heart attack',
-      // Hindi / Hinglish
-      'chhati me dard', 'seene me dard', 'chaati me jalan', 'pasina', 'paseena', 'chhati bhari',
+      'chest pain', 'heart pain', 'chest pressure', 'tightness in chest', 'heart attack',
+      // Hindi / Hinglish / Devanagari
+      'chhati me dard', 'seene me dard', 'chaati me jalan', 'chhati bhari',
       'seene me jalan', 'chhati me chubhan', 'dil me dard',
-      // Tamil / Tanglish
-      'nenju vali', 'nenjil vali', 'viyartu', 'viyarvai', 'nenju padamadaipu', 'nenjil baram'
+      'सीने में दर्द', 'छाती में दर्द', 'सीने में बहुत तेज दर्द', 'सीने में जलन',
+      // Tamil / Tanglish / Tamil script
+      'nenju vali', 'nenjil vali', 'nenju padamadaipu', 'nenjil baram',
+      'நெஞ்சு வலி', 'நெஞ்சில் வலி', 'நெஞ்சில் கடுமையான வலி'
     ],
     compoundTrigger: (text) => {
-      const lower = text.toLowerCase();
-      const hasChest = /chest|chhati|seene|chaati|nenju|nenjil|heart|dil/.test(lower);
-      const hasSweatOrPain = /pain|dard|vali|sweat|pasin|paseen|viyar|tight|bhari|baram/.test(lower);
+      const hasChest = /chest|chhati|seene|chaati|nenju|nenjil|heart|dil|सीने|छाती|நெஞ்சு|நெஞ்சில்/.test(text);
+      const hasSweatOrPain = /pain|dard|vali|sweat|pasin|paseen|viyar|tight|bhari|baram|दर्द|पसीना|வலி|வியர்வை|பாரம்/.test(text);
       return hasChest && hasSweatOrPain;
     }
   },
@@ -29,15 +31,17 @@ const RED_FLAGS = [
     description: 'Severe difficulty breathing / shortness of breath',
     keywords: [
       // English
-      'breathing difficulty', 'cannot breathe', 'shortness of breath', 'gasping', 'breathless',
-      // Hindi / Hinglish
+      'breathing difficulty', 'cannot breathe', 'shortness of breath', 'gasping', 'breathless', 'difficulty breathing',
+      // Hindi / Hinglish / Devanagari
       'saans lene me takleef', 'saans phoolna', 'saans nahi aa rahi', 'dam ghutna', 'saans me dikkat',
-      // Tamil / Tanglish
-      'swasam vida mudiyavillai', 'moochu thinaral', 'moochu viduvathil sramam', 'moochu vanga mudiyala'
+      'सांस लेने में तकलीफ', 'सांस फूलना', 'सांस नहीं आ रही', 'दम घुट रहा',
+      // Tamil / Tanglish / Tamil script
+      'swasam vida mudiyavillai', 'moochu thinaral', 'moochu viduvathil sramam', 'moochu vanga mudiyala',
+      'மூச்சு திணறல்', 'மூச்சு விட முடியவில்லை'
     ],
     compoundTrigger: (text) => {
-      const lower = text.toLowerCase();
-      return /saans|moochu|breath|swasam/.test(lower) && /takleef|dikkat|phoolna|thinaral|mudiyavillai|mudiyala|cannot|difficulty|shortness/.test(lower);
+      return /saans|moochu|breath|swasam|सांस|श्वास|மூச்சு|சுவாசம்/.test(text) &&
+        /takleef|dikkat|phool|thinaral|mudiyavillai|mudiyala|cannot|difficulty|shortness|तकलीफ|दिक्कत|फूल|திணறல்|முடியவில்லை/.test(text);
     }
   },
   {
@@ -47,14 +51,15 @@ const RED_FLAGS = [
     keywords: [
       // English
       'fainted', 'fainting', 'unconscious', 'passed out', 'collapsed', 'blackout',
-      // Hindi / Hinglish
+      // Hindi / Hinglish / Devanagari
       'behosh', 'behoshi', 'chakkar aakar gir gaya', 'gash kha ke', 'hosh kho gaya',
-      // Tamil / Tanglish
-      'mayakkam', 'mayangi vizhundhar', 'ninaivillai', 'mayangi vizhundhu'
+      'बेहोश', 'बेहोशी', 'चक्कर आकर गिर', 'गश खाकर',
+      // Tamil / Tanglish / Tamil script
+      'mayakkam', 'mayangi vizhundhar', 'ninaivillai', 'mayangi vizhundhu',
+      'மயக்கம்', 'மயங்கி விழுந்தார்', 'நினைவில்லை'
     ],
     compoundTrigger: (text) => {
-      const lower = text.toLowerCase();
-      return /behosh|mayakkam|faint|unconscious|passed out|blackout|collapsed/.test(lower);
+      return /behosh|mayakkam|mayangi|ninaivillai|faint|unconscious|passed out|blackout|collapsed|बेहोश|மயக்கம்|மயங்கி|நினைவில்லை/.test(text);
     }
   },
   {
@@ -64,30 +69,34 @@ const RED_FLAGS = [
     keywords: [
       // English
       'heavy bleeding', 'bleeding severely', 'blood vomiting', 'coughing blood', 'excessive bleeding',
-      // Hindi / Hinglish
+      // Hindi / Hinglish / Devanagari
       'jyada khoon beh raha', 'khoon ki ulti', 'bahut khoon', 'khoon nikal raha', 'raktasrav',
-      // Tamil / Tanglish
-      'adhiga ratham', 'ratham kottudhu', 'ratha vanthi', 'kodiya ratham'
+      'ज्यादा खून', 'खून बह रहा', 'खून की उल्टी',
+      // Tamil / Tanglish / Tamil script
+      'adhiga ratham', 'ratham kottudhu', 'ratha vanthi', 'kodiya ratham',
+      'அதிக ரத்தம்', 'ரத்த வாந்தி', 'ரத்தம் கொட்டுகிறது'
     ],
     compoundTrigger: (text) => {
-      const lower = text.toLowerCase();
-      const hasBlood = /blood|khoon|ratham|rakta/.test(lower);
-      const hasBleed = /bleed|vomit|ulti|vanthi|bah|kottu|jyada|adhiga|excessive|heavy/.test(lower);
+      const hasBlood = /blood|khoon|ratham|ratha|rakta|खून|रक्त|ரத்தம்|ரத்த/.test(text);
+      const hasBleed = /bleed|vomit|ulti|vanthi|bah|kottu|jyada|adhiga|excessive|heavy|उल्टी|बह|ज्यादा|கொட்டு|வாந்தி|அதிக/.test(text);
       return hasBlood && hasBleed;
     }
   }
 ];
 
-function detectRedFlags(transcript) {
+function detectRedFlags(transcript, lang) {
   if (!transcript || typeof transcript !== 'string') {
     return { hasRedFlag: false, flags: [] };
   }
 
-  const normalized = transcript.toLowerCase();
+  const normalized = transcript.slice(0, 5000).toLowerCase();
+  const langConfig = lang ? getLanguageConfig(lang) : null;
   const matchedFlags = [];
 
   for (const flag of RED_FLAGS) {
-    const directMatch = flag.keywords.some(kw => normalized.includes(kw.toLowerCase()));
+    const configPhrases = langConfig?.redFlagPhrases?.[flag.id] || [];
+    const allKeywords = [...flag.keywords, ...configPhrases];
+    const directMatch = allKeywords.some(kw => normalized.includes(kw.toLowerCase()));
     const compoundMatch = flag.compoundTrigger ? flag.compoundTrigger(normalized) : false;
 
     if (directMatch || compoundMatch) {

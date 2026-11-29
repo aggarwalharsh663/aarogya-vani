@@ -1,13 +1,47 @@
-// Structured summary builder for doctor and patient readback
+// Structured summary builder for doctor and simplified patient readback
+// NEVER diagnoses or suggests medicines. Pure intake record.
 const { getLanguageConfig } = require('./languages');
+
+/**
+ * Generates a short-sentence, jargon-free readback in the patient's language.
+ * Accepts either (summaryOrState, lang) or ({ language, extractedState }).
+ */
+function buildReadback(summaryOrState = {}, language = 'hi') {
+  const targetLang = summaryOrState.language || summaryOrState.intakeLanguage || language || 'hi';
+  const langConfig = getLanguageConfig(targetLang);
+  const src = summaryOrState.extractedState || summaryOrState;
+
+  const summary = {
+    chiefComplaint: src.chiefComplaint || 'Not reported',
+    duration: src.duration || 'Not specified',
+    severity: src.severity || 'Not specified',
+    bodyLocation: src.bodyLocation || 'Not specified',
+    medicinesTaken: src.medicinesTaken || 'None reported'
+  };
+
+  let spokenText = '';
+  if (typeof langConfig.formatReadback === 'function') {
+    spokenText = langConfig.formatReadback(summary);
+  } else {
+    spokenText = `You reported: ${summary.chiefComplaint}. Duration: ${summary.duration}. ` +
+      `Severity: ${summary.severity}. Medicines: ${summary.medicinesTaken}. ${langConfig.confirmPrompt}`;
+  }
+
+  return {
+    spokenText,
+    confirmPrompt: langConfig.confirmPrompt,
+    buttons: {
+      yes: langConfig.confirmYes,
+      no: langConfig.confirmNo
+    }
+  };
+}
 
 /**
  * Builds structured summary for doctor (in English) and simplified readback for patient (in chosen language).
  * NEVER diagnoses or suggests medicines. Pure intake record.
  */
-function buildSummary({ language = 'hi', extractedState = {}, tokenNumber = 'A-101', patientId = 'demo-patient' }) {
-  const langConfig = getLanguageConfig(language);
-
+function buildSummary({ language = 'hi', extractedState = {}, tokenNumber = 'A-101', patientId = 'demo-patient' } = {}) {
   const structuredSummary = {
     tokenNumber,
     patientId,
@@ -28,30 +62,17 @@ function buildSummary({ language = 'hi', extractedState = {}, tokenNumber = 'A-1
     clinicalNotice: 'INTAKE SUMMARY ONLY - NOT A MEDICAL DIAGNOSIS OR PRESCRIPTION'
   };
 
-  // Build conversational patient readback in their regional language
-  let patientReadback = '';
-  if (language === 'ta') {
-    patientReadback = `நீங்கள் கூறிய விவரங்கள்: உங்கள் பிரச்சனை ${structuredSummary.chiefComplaint}, ` +
-      `கால அளவு ${structuredSummary.duration}, தீவிரம் ${structuredSummary.severity}, ` +
-      `எடுத்த மருந்துகள் ${structuredSummary.medicinesTaken}. இந்த விவரங்கள் சரியானவையா?`;
-  } else {
-    // Hindi default
-    patientReadback = `आपने बताया: मुख्य तकलीफ ${structuredSummary.chiefComplaint}, ` +
-      `अवधि ${structuredSummary.duration}, गंभीरता ${structuredSummary.severity}, ` +
-      `ली गई दवाएं ${structuredSummary.medicinesTaken}. क्या यह जानकारी सही है?`;
-  }
+  const readback = buildReadback(structuredSummary, language);
 
   return {
     structuredSummary,
-    patientReadback,
-    confirmPrompt: langConfig.confirmPrompt,
-    buttons: {
-      yes: langConfig.confirmYes,
-      no: langConfig.confirmNo
-    }
+    patientReadback: readback.spokenText,
+    confirmPrompt: readback.confirmPrompt,
+    buttons: readback.buttons
   };
 }
 
 module.exports = {
-  buildSummary
+  buildSummary,
+  buildReadback
 };

@@ -1,0 +1,309 @@
+const assert = require('assert');
+const {
+  languages,
+  getLanguageConfig,
+  registerLanguage,
+  detectRedFlags,
+  extractSlots,
+  parseYesNo,
+  nextQuestion,
+  buildSummary,
+  buildReadback
+} = require('../src');
+
+let total = 0;
+let passed = 0;
+
+function test(name, fn) {
+  total++;
+  try {
+    fn();
+    passed++;
+    console.log(`  ✓ PASS [${total}]: ${name}`);
+  } catch (err) {
+    console.error(`  ✗ FAIL [${total}]: ${name}`);
+    console.error(`    -> ${err.message}`);
+    process.exitCode = 1;
+  }
+}
+
+console.log('\n===============================================================');
+console.log('   AAROGYA VANI VOICE-CORE UNIT & SECURITY TEST SUITE (30+ CASES)');
+console.log('===============================================================\n');
+
+// --- 1. Config-Based Language Architecture ---
+test('VC-01: Hindi and Tamil language configs are loaded with zero dependencies', () => {
+  assert.ok(languages.hi && languages.ta);
+  assert.strictEqual(getLanguageConfig('hi').code, 'hi');
+  assert.strictEqual(getLanguageConfig('ta').code, 'ta');
+  assert.strictEqual(getLanguageConfig('ta-IN').code, 'ta');
+});
+
+test('VC-02: Unknown language falls back safely to Hindi without throwing', () => {
+  const cfg = getLanguageConfig('xx-unknown');
+  assert.strictEqual(cfg.code, 'hi');
+});
+
+test('VC-03: Adding a new language only requires a config object via registerLanguage()', () => {
+  registerLanguage({
+    code: 'mr',
+    name: 'मराठी (Marathi)',
+    speechLocale: 'mr-IN',
+    greeting: 'नमस्कार. तुम्हाला काय त्रास होत आहे?',
+    urgentAlert: 'कृपया लगेच नर्सला सांगा.',
+    confirmPrompt: 'ही माहिती बरोबर आहे का?',
+    confirmYes: 'होय',
+    confirmNo: 'नाही',
+    yesWords: ['होय', 'hoy'],
+    noWords: ['नाही', 'nahi'],
+    questions: [{ id: 'chiefComplaint', text: 'मुख्य तक्रार काय?', shortText: 'तक्रार' }]
+  });
+  const mr = getLanguageConfig('mr');
+  assert.strictEqual(mr.code, 'mr');
+  assert.strictEqual(parseYesNo('होय', 'mr'), 'yes');
+});
+
+// --- 2. Slot Extraction (Hinglish, Tanglish, Accents, English Medical Terms) ---
+test('VC-04: extractSlots extracts Hinglish duration ("do din se")', () => {
+  const slots = extractSlots('Mujhe do din se bukhar hai', 'hi');
+  assert.strictEqual(slots.duration, '2 days');
+});
+
+test('VC-05: extractSlots extracts Devanagari duration ("3 दिन से") and fever', () => {
+  const slots = extractSlots('मुझे 3 दिन से तेज बुखार और कंपकंपी है', 'hi');
+  assert.strictEqual(slots.duration, '3 days');
+  assert.strictEqual(slots.fever, 'High fever with chills');
+});
+
+test('VC-06: extractSlots extracts Tanglish duration ("rendu naal") and fever ("kaichal")', () => {
+  const slots = extractSlots('Enakku rendu naal kaichal irukku', 'ta');
+  assert.strictEqual(slots.duration, '2 days');
+  assert.strictEqual(slots.fever, 'Reported');
+});
+
+test('VC-07: extractSlots extracts Tamil script duration ("மூன்று நாட்கள்")', () => {
+  const slots = extractSlots('மூன்று நாட்கள் தலை வலி மற்றும் காய்ச்சல்', 'ta');
+  assert.strictEqual(slots.duration, '3 days');
+  assert.ok(slots.bodyLocation.includes('Head'));
+  assert.strictEqual(slots.fever, 'Reported');
+});
+
+test('VC-08: extractSlots extracts numeric severity ("8/10" and "7 number")', () => {
+  assert.strictEqual(extractSlots('Dard 8/10 hai', 'hi').severity, '8/10 (Severe)');
+  assert.strictEqual(extractSlots('करीब 7 नंबर तकलीफ है', 'hi').severity, '7/10 (Severe)');
+  assert.strictEqual(extractSlots('2/10 pain', 'hi').severity, '2/10 (Mild)');
+});
+
+test('VC-09: extractSlots extracts qualitative severity words ("thoda", "bahut", "konjam", "adhigam")', () => {
+  assert.strictEqual(extractSlots('Thoda halka dard hai', 'hi').severity, 'Mild (Little)');
+  assert.strictEqual(extractSlots('Bahut zyada dard ho raha hai', 'hi').severity, 'Severe (A lot)');
+  assert.strictEqual(extractSlots('Konjam vali irukku', 'ta').severity, 'Mild (Little)');
+  assert.strictEqual(extractSlots('Adhigam vali romba irukku', 'ta').severity, 'Severe (A lot)');
+  assert.strictEqual(extractSlots('Medium dard hai', 'hi').severity, 'Moderate (Medium)');
+});
+
+test('VC-10: extractSlots extracts body locations across Hindi, Tamil, and English', () => {
+  assert.ok(extractSlots('Mere pet aur sir me dard hai', 'hi').bodyLocation.includes('Head'));
+  assert.ok(extractSlots('Mere pet aur sir me dard hai', 'hi').bodyLocation.includes('Stomach'));
+  assert.ok(extractSlots('Thondai matrum udambu vali', 'ta').bodyLocation.includes('Throat'));
+});
+
+test('VC-11: extractSlots handles fever & vomiting negations accurately', () => {
+  const slots = extractSlots('Bukhar nahi hai aur ulti bhi nahi hui', 'hi');
+  assert.strictEqual(slots.fever, 'None reported (Denied)');
+  assert.strictEqual(slots.vomiting, 'None reported (Denied)');
+});
+
+test('VC-12: extractSlots handles Tamil negation ("kaichal illai, vanthi illa")', () => {
+  const slots = extractSlots('Kaichal illai, vanthi illa', 'ta');
+  assert.strictEqual(slots.fever, 'None reported (Denied)');
+  assert.strictEqual(slots.vomiting, 'None reported (Denied)');
+});
+
+test('VC-13: extractSlots preserves English medical terms ("BP", "tablet", "Paracetamol", "sugar")', () => {
+  const slots = extractSlots('BP ki tablet aur Paracetamol goli li hai, sugar bhi hai', 'hi');
+  assert.ok(slots.medicinesTaken.includes('Paracetamol'));
+  assert.ok(slots.medicinesTaken.includes('Tablet'));
+  assert.ok(slots.existingIllnesses.includes('BP / Hypertension'));
+  assert.ok(slots.existingIllnesses.includes('Diabetes / Sugar'));
+});
+
+// --- 3. Red-Flag Detection (English, Hindi/Hinglish, Tamil/Tanglish) ---
+test('VC-14: detectRedFlags triggers CHEST_PAIN_SWEATING in Hinglish', () => {
+  const res = detectRedFlags('Seene me bahut dard aur pasina aa raha hai', 'hi');
+  assert.strictEqual(res.hasRedFlag, true);
+  assert.strictEqual(res.flags[0].id, 'CHEST_PAIN_SWEATING');
+});
+
+test('VC-15: detectRedFlags triggers CHEST_PAIN_SWEATING in Tamil / Tanglish', () => {
+  const res = detectRedFlags('நெஞ்சு வலி மற்றும் வியர்வை (nenju vali and viyarvai)', 'ta');
+  assert.strictEqual(res.hasRedFlag, true);
+  assert.strictEqual(res.flags[0].id, 'CHEST_PAIN_SWEATING');
+});
+
+test('VC-16: detectRedFlags triggers BREATHING_DIFFICULTY in Hinglish & Tanglish', () => {
+  const hiRes = detectRedFlags('Saans lene me bahut takleef ho rahi hai', 'hi');
+  const taRes = detectRedFlags('Moochu thinaral romba irukku', 'ta');
+  assert.strictEqual(hiRes.hasRedFlag, true);
+  assert.strictEqual(hiRes.flags[0].id, 'BREATHING_DIFFICULTY');
+  assert.strictEqual(taRes.hasRedFlag, true);
+  assert.strictEqual(taRes.flags[0].id, 'BREATHING_DIFFICULTY');
+});
+
+test('VC-17: detectRedFlags triggers FAINTING_UNCONSCIOUS across scripts', () => {
+  assert.strictEqual(detectRedFlags('Chakkar aakar behosh ho gaya', 'hi').flags[0].id, 'FAINTING_UNCONSCIOUS');
+  assert.strictEqual(detectRedFlags('மயக்கம் வந்து கீழே விழுந்தார்', 'ta').flags[0].id, 'FAINTING_UNCONSCIOUS');
+});
+
+test('VC-18: detectRedFlags triggers HEAVY_BLEEDING across scripts', () => {
+  assert.strictEqual(detectRedFlags('Khoon ki ulti aur jyada khoon beh raha hai', 'hi').flags[0].id, 'HEAVY_BLEEDING');
+  assert.strictEqual(detectRedFlags('Adhiga ratham kottudhu', 'ta').flags[0].id, 'HEAVY_BLEEDING');
+});
+
+test('VC-19: detectRedFlags does NOT false-positive on normal fever, cough, or mild headache', () => {
+  const res = detectRedFlags('Do din se halka bukhar aur sardi khansi hai', 'hi');
+  assert.strictEqual(res.hasRedFlag, false);
+  assert.strictEqual(res.flags.length, 0);
+});
+
+// --- 4. Question Flow (One at a time, Max 8, Skip Answered Slots, Low Confidence) ---
+test('VC-20: nextQuestion asks one question at a time and skips already-answered slots', () => {
+  // Patient answers chief complaint AND mentions 2 days duration + fever + no vomiting in one sentence
+  const turn1 = nextQuestion({
+    language: 'hi',
+    currentQuestionIndex: 0,
+    extractedState: {},
+    transcript: 'Mujhe do din se bukhar hai aur ulti nahi hai',
+    confidence: 0.94,
+    askedCount: 0
+  });
+  assert.strictEqual(turn1.urgent, false);
+  assert.strictEqual(turn1.completed, false);
+  // Index 1 is 'duration' (already answered -> skipped!), Index 2 is 'severity'
+  assert.strictEqual(turn1.nextQuestion.id, 'severity');
+  assert.strictEqual(turn1.extractedState.duration, '2 days');
+  assert.strictEqual(turn1.extractedState.fever, 'Reported');
+  assert.strictEqual(turn1.extractedState.vomiting, 'None reported (Denied)');
+});
+
+test('VC-21: nextQuestion enforces maximum of 8 questions', () => {
+  const turn = nextQuestion({
+    language: 'hi',
+    currentQuestionIndex: 7,
+    extractedState: { chiefComplaint: 'Fever' },
+    transcript: 'Sugar ki bimari hai',
+    confidence: 0.9,
+    askedCount: 7
+  });
+  assert.strictEqual(turn.completed, true);
+  assert.strictEqual(turn.nextQuestion, null);
+});
+
+test('VC-22: nextQuestion handles low confidence (<0.55) without advancing question', () => {
+  const turn = nextQuestion({
+    language: 'ta',
+    currentQuestionIndex: 2,
+    extractedState: { chiefComplaint: 'Kaichal' },
+    transcript: 'mmm...',
+    confidence: 0.35,
+    askedCount: 2
+  });
+  assert.strictEqual(turn.lowConfidence, true);
+  assert.strictEqual(turn.nextQuestionIndex, 2);
+  assert.ok(turn.promptText.includes('மைக்கிற்கு'));
+});
+
+test('VC-23: nextQuestion immediately returns urgent=true on red flag', () => {
+  const turn = nextQuestion({
+    language: 'hi',
+    currentQuestionIndex: 1,
+    extractedState: { chiefComplaint: 'Pain' },
+    transcript: 'सीने में दर्द और पसीना आ रहा है',
+    confidence: 0.95
+  });
+  assert.strictEqual(turn.urgent, true);
+  assert.strictEqual(turn.completed, true);
+  assert.strictEqual(turn.redFlag.id, 'CHEST_PAIN_SWEATING');
+});
+
+// --- 5. Yes/No Parser (yes, no, unclear) ---
+test('VC-24: parseYesNo recognizes Hindi, Tamil, and English YES words', () => {
+  assert.strictEqual(parseYesNo('हाँ सही है', 'hi'), 'yes');
+  assert.strictEqual(parseYesNo('haan ji', 'hi'), 'yes');
+  assert.strictEqual(parseYesNo('ஆம் சரி', 'ta'), 'yes');
+  assert.strictEqual(parseYesNo('aamam sari', 'ta'), 'yes');
+  assert.strictEqual(parseYesNo('yes ok', 'hi'), 'yes');
+});
+
+test('VC-25: parseYesNo recognizes Hindi, Tamil, and English NO words', () => {
+  assert.strictEqual(parseYesNo('नहीं गलत है', 'hi'), 'no');
+  assert.strictEqual(parseYesNo('nahi', 'hi'), 'no');
+  assert.strictEqual(parseYesNo('இல்லை தப்பு', 'ta'), 'no');
+  assert.strictEqual(parseYesNo('illai', 'ta'), 'no');
+  assert.strictEqual(parseYesNo('no', 'ta'), 'no');
+});
+
+test('VC-26: parseYesNo returns "unclear" on ambiguous, empty, or conflicting answers', () => {
+  assert.strictEqual(parseYesNo('haan bhi aur nahi bhi', 'hi'), 'unclear');
+  assert.strictEqual(parseYesNo('pata nahi shayad', 'hi'), 'unclear');
+  assert.strictEqual(parseYesNo('theriyala', 'ta'), 'unclear');
+  assert.strictEqual(parseYesNo('', 'hi'), 'unclear');
+  assert.strictEqual(parseYesNo(null, 'hi'), 'unclear');
+});
+
+// --- 6. Summary Builder & Readback (No Diagnosis, Short Sentences) ---
+test('VC-27: buildSummary produces structured English summary and never diagnoses', () => {
+  const res = buildSummary({
+    language: 'hi',
+    tokenNumber: 'A-105',
+    extractedState: {
+      chiefComplaint: 'Fever and cough',
+      duration: '2 days',
+      severity: '7/10 (Severe)',
+      bodyLocation: 'Throat',
+      fever: 'High fever',
+      vomiting: 'None reported (Denied)',
+      medicinesTaken: 'Paracetamol',
+      existingIllnesses: 'BP / Hypertension'
+    }
+  });
+  assert.strictEqual(res.structuredSummary.tokenNumber, 'A-105');
+  assert.strictEqual(res.structuredSummary.clinicalNotice, 'INTAKE SUMMARY ONLY - NOT A MEDICAL DIAGNOSIS OR PRESCRIPTION');
+  assert.strictEqual(res.structuredSummary.isUrgent, false);
+  assert.ok(!/diagnos|prescri|malaria|dengue|typhoid/i.test(res.patientReadback));
+});
+
+test('VC-28: buildReadback formats short Tamil and Hindi sentences cleanly', () => {
+  const hiRb = buildReadback({ chiefComplaint: 'बुखार', duration: '2 दिन' }, 'hi');
+  const taRb = buildReadback({ chiefComplaint: 'காய்ச்சல்', duration: '2 நாள்' }, 'ta');
+  assert.ok(hiRb.spokenText.includes('बुखार') && hiRb.buttons.yes === 'हाँ');
+  assert.ok(taRb.spokenText.includes('காய்ச்சல்') && taRb.buttons.yes === 'ஆம்');
+});
+
+// --- 7. Security & Input Resilience Checks ---
+test('VC-29: Security - oversized (>5000 char) and non-string inputs are handled safely without crashing', () => {
+  const giant = 'fever '.repeat(2000); // 12,000 chars
+  const slots = extractSlots(giant, 'hi');
+  assert.strictEqual(slots.fever, 'Reported');
+  assert.deepStrictEqual(detectRedFlags(12345), { hasRedFlag: false, flags: [] });
+  assert.strictEqual(parseYesNo({ malicious: true }, 'hi'), 'unclear');
+});
+
+test('VC-30: Security - prototype-like keys in text do not pollute extractedState', () => {
+  const turn = nextQuestion({
+    language: 'hi',
+    currentQuestionIndex: 0,
+    extractedState: {},
+    transcript: '__proto__ constructor prototype fever',
+    confidence: 0.9
+  });
+  assert.strictEqual(({}).polluted, undefined);
+  assert.strictEqual(turn.extractedState.fever, 'Reported');
+});
+
+console.log('\n===============================================================');
+console.log(` VOICE-CORE TEST RESULTS: ${passed} / ${total} PASSED`);
+console.log('===============================================================\n');
+if (passed !== total) {
+  process.exit(1);
+}
