@@ -192,22 +192,41 @@ router.post('/:id/summary', verifyToken, checkSessionAccess, async (req, res) =>
   const language = session?.language || 'hi';
 
   try {
-    // Fetch and decrypt turns to assemble summary
+    // Fetch and decrypt turns to assemble summary via voiceCore slot extraction
     const turnsRes = await query(
       `SELECT * FROM turns WHERE session_id = $1 ORDER BY turn_index ASC;`,
       [sessionId]
     );
 
-    const extractedState = {
-      chiefComplaint: turnsRes.rows[0] ? decrypt(turnsRes.rows[0].encrypted_patient_speech) : 'Not specified',
-      duration: turnsRes.rows[1] ? decrypt(turnsRes.rows[1].encrypted_patient_speech) : 'Not specified',
-      severity: turnsRes.rows[2] ? decrypt(turnsRes.rows[2].encrypted_patient_speech) : 'Moderate',
-      bodyLocation: turnsRes.rows[3] ? decrypt(turnsRes.rows[3].encrypted_patient_speech) : 'Not specified',
-      fever: 'Not reported',
-      medicinesTaken: 'None reported',
-      existingIllnesses: 'None reported',
-      redFlags: session.is_urgent ? [{ id: 'EMERGENCY_RED_FLAG', description: 'Urgent red flag flagged during voice intake' }] : []
-    };
+    let extractedState = {};
+    let qIdx = 0;
+    for (let i = 0; i < turnsRes.rows.length; i++) {
+      const row = turnsRes.rows[i];
+      const spoken = decrypt(row.encrypted_patient_speech);
+      if (!spoken) continue;
+      if (!extractedState.chiefComplaint && i === 0) {
+        extractedState.chiefComplaint = spoken;
+      }
+      const turnRes = voiceCore.nextQuestion({
+        language,
+        currentQuestionIndex: qIdx,
+        extractedState,
+        transcript: spoken,
+        confidence: row.confidence || 0.95
+      });
+      if (turnRes && turnRes.extractedState) {
+        extractedState = turnRes.extractedState;
+      }
+      if (turnRes && typeof turnRes.nextQuestionIndex === 'number') {
+        qIdx = turnRes.nextQuestionIndex;
+      } else {
+        qIdx += 1;
+      }
+    }
+
+    if (session.is_urgent && (!Array.isArray(extractedState.redFlags) || extractedState.redFlags.length === 0)) {
+      extractedState.redFlags = [{ id: 'EMERGENCY_RED_FLAG', description: 'Urgent red flag flagged during voice intake' }];
+    }
 
     // Use agreed buildSummary function
     const summaryData = voiceCore.buildSummary({
@@ -228,6 +247,13 @@ router.post('/:id/summary', verifyToken, checkSessionAccess, async (req, res) =>
        ON CONFLICT (session_id) DO UPDATE SET
          is_urgent = EXCLUDED.is_urgent,
          encrypted_chief_complaint = EXCLUDED.encrypted_chief_complaint,
+         encrypted_duration = EXCLUDED.encrypted_duration,
+         encrypted_severity = EXCLUDED.encrypted_severity,
+         encrypted_location = EXCLUDED.encrypted_location,
+         encrypted_associated_symptoms = EXCLUDED.encrypted_associated_symptoms,
+         encrypted_medicines = EXCLUDED.encrypted_medicines,
+         encrypted_history = EXCLUDED.encrypted_history,
+         encrypted_readback = EXCLUDED.encrypted_readback,
          updated_at = NOW();`,
       [
         sessionId,
@@ -238,7 +264,7 @@ router.post('/:id/summary', verifyToken, checkSessionAccess, async (req, res) =>
         encrypt(summaryData.structuredSummary.duration),
         encrypt(summaryData.structuredSummary.severity),
         encrypt(summaryData.structuredSummary.bodyLocation),
-        encrypt(summaryData.structuredSummary.associatedSymptoms),
+        encrypt(JSON.stringify(summaryData.structuredSummary.associatedSymptoms)),
         encrypt(summaryData.structuredSummary.medicinesTaken),
         encrypt(summaryData.structuredSummary.existingIllnesses),
         encrypt(summaryData.patientReadback)
@@ -286,11 +312,14 @@ router.post('/:id/confirm', verifyToken, checkSessionAccess, validateConfirmBody
           [encrypt(correction), sessionId]
         );
       }
+      const lang = req.sessionData?.language || 'hi';
       return res.status(200).json({
         sessionId,
         status: 'updated',
         correctionReceived: true,
-        rePrompt: 'विवरण संशोधित किया गया है। कृपया पुनः पुष्टि करें।'
+        rePrompt: lang === 'ta'
+          ? 'விவரங்கள் மாற்றப்பட்டுள்ளன. தயவுசெய்து மீண்டும் உறுதிப்படுத்தவும்.'
+          : 'विवरण संशोधित किया गया है। कृपया पुनः पुष्टि करें।'
       });
     }
   } catch (err) {

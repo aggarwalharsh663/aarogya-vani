@@ -266,6 +266,95 @@ await runTest('VHOOK-10: OfflineSpeechEngine triggers urgent red flag on Tamil c
   assert.ok(result.alertText.includes('செவிலியரிடம்'));
 });
 
+await runTest('VHOOK-11: Chrome confidence=0 with non-empty transcript does not falsely trigger lowConfidence', async () => {
+  const MockSR = createMockSpeechRecognitionClass();
+  let captured = null;
+  let lowConfCalled = false;
+
+  const ctrl = createSpeechRecognitionController({
+    language: 'hi',
+    getSpeechRecognition: () => MockSR,
+    onResult: (text, conf) => { captured = { text, conf }; },
+    onLowConfidence: () => { lowConfCalled = true; }
+  });
+
+  ctrl.start();
+  MockSR.lastInstance.emitResult('Mujhe do din se bukhar hai', 0, true);
+  assert.equal(lowConfCalled, false);
+  assert.equal(captured.text, 'Mujhe do din se bukhar hai');
+  assert.equal(captured.conf, 0.85);
+  ctrl.destroy();
+});
+
+await runTest('VHOOK-12: SpeechRecognition onend without final result triggers onSilenceTimeout instead of hanging', async () => {
+  const MockSR = createMockSpeechRecognitionClass();
+  let silenceTriggered = false;
+
+  const ctrl = createSpeechRecognitionController({
+    language: 'hi',
+    getSpeechRecognition: () => MockSR,
+    onSilenceTimeout: () => { silenceTriggered = true; }
+  });
+
+  ctrl.start();
+  MockSR.lastInstance.onend?.();
+  assert.equal(silenceTriggered, true);
+  ctrl.destroy();
+});
+
+await runTest('VHOOK-13: Security - No console logging of patient transcripts and timers cleaned up on destroy', async () => {
+  const MockSR = createMockSpeechRecognitionClass();
+  const origLog = console.log;
+  const origInfo = console.info;
+  const origClearTimeout = globalThis.clearTimeout;
+  const logged = [];
+  let clearedCount = 0;
+
+  console.log = (...args) => logged.push(args.join(' '));
+  console.info = (...args) => logged.push(args.join(' '));
+  globalThis.clearTimeout = (id) => {
+    if (id) clearedCount++;
+    return origClearTimeout(id);
+  };
+
+  try {
+    const secretTranscript = 'SECRET_PHI_FEVER_104';
+    const ctrl = createSpeechRecognitionController({
+      language: 'hi',
+      getSpeechRecognition: () => MockSR,
+      onResult: () => {}
+    });
+    ctrl.start();
+    MockSR.lastInstance.emitResult(secretTranscript, 0.92, true);
+    const engine = new OfflineSpeechEngine('hindiFever');
+    engine.runWholeFlow();
+    ctrl.destroy();
+
+    assert.equal(logged.some(line => line.includes(secretTranscript)), false);
+    assert.ok(clearedCount >= 1, 'Expected clearTimeout to be called on result/destroy');
+  } finally {
+    console.log = origLog;
+    console.info = origInfo;
+    globalThis.clearTimeout = origClearTimeout;
+  }
+});
+
+await runTest('VHOOK-14: Empty transcript with confidence=0 still triggers lowConfidence ("I could not hear well") on Android/Chrome', async () => {
+  const MockSR = createMockSpeechRecognitionClass();
+  let lowConfMsg = null;
+
+  const ctrl = createSpeechRecognitionController({
+    language: 'hi',
+    getSpeechRecognition: () => MockSR,
+    onLowConfidence: (_text, _conf, _count, msg) => { lowConfMsg = msg; }
+  });
+
+  ctrl.start();
+  MockSR.lastInstance.emitResult('   ', 0, true);
+  assert.ok(lowConfMsg && lowConfMsg.includes('माइक के थोड़ा पास'));
+  ctrl.destroy();
+});
+
 console.log('\n===============================================================');
 console.log(` FRONTEND VOICE TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

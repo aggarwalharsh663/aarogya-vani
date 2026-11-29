@@ -43,7 +43,7 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
     const height = 164;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(width, height);
-    container.innerHTML = '';
+    container.replaceChildren();
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -169,7 +169,7 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
       stemGeo.dispose();
       baseGeo.dispose();
       renderer.dispose();
-      if (container) container.innerHTML = '';
+      if (container) container.replaceChildren();
     };
   }, [onContextLost]);
 

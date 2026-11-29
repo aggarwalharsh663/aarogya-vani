@@ -86,14 +86,16 @@ aarogya-vani/
 
 ---
 
-## 4. Offline Demo Mode & Browser Requirements
+## 4. Offline Demo Mode, Privacy & Browser Requirements
 
-- **Supported Browser**: Google Chrome is recommended for live Web Speech recognition.
-- **Unsupported Browser Detection**: If opened in a browser lacking `window.SpeechRecognition`, the app displays:  
-  *"Please open this app in Google Chrome"* and offers a **"Try a sample patient"** button.
+- **Supported Browser**: **Google Chrome** is required for live Web Speech API recognition (`window.SpeechRecognition` / `webkitSpeechRecognition`).
+- **Privacy Note (Chrome Speech Recognition)**: When live Chrome speech recognition is used, voice audio is sent to Google's speech servers for transcription. Every patient session displays an explicit consent screen explaining this and that the tool is **symptom intake only, not medical advice** before microphone capture begins.
+- **Demo Data Only**: Whenever `DEMO_MODE=true`, the Landing, Nurse, Login, and Doctor screens display a visible **"Demo data only"** banner.
+- **Unsupported Browser Detection**: If opened in a browser lacking `window.SpeechRecognition`, the app displays *"Please open this app in Google Chrome"* and offers a **"Try a sample patient"** button.
 - **Offline Scripted Simulation**:
   - Sample 1: *Ram Singh (Hindi)* - 2 days of fever & cough, severity 7/10.
   - Sample 2: *Murugan (Tamil)* - Sudden chest pain with sweating triggering immediate **URGENT RED FLAG**.
+- **Confidence Normalisation Trade-Off**: Android and Chrome's Web Speech API often return `confidence: 0` on valid regional speech when acoustic confidence scoring is unavailable. To prevent false lockouts, non-empty transcripts with `confidence === 0` are normalised to `0.85`, while **empty/whitespace transcripts (`confidence === 0`) and `0 < confidence < 0.55`** still trigger *"I could not hear well — please speak closer to the mic"*, and `onend` without a final result triggers the silence re-prompt. Two consecutive recognition failures automatically switch to nurse-assisted typing fallback.
 
 ---
 
@@ -137,10 +139,18 @@ server {
 
 ## 6. Verification Status & Security Audit
 
-- **Original Code**: Over 400 lines of original code spanning backend, voice-core, frontend UI, and Docker infrastructure.
+- **Audit Logs**: Test-backed security and accessibility logs are maintained in [person-a.md](docs/audit/person-a.md), [person-b.md](docs/audit/person-b.md), and [person-c.md](docs/audit/person-c.md).
 - **Audit Checklist**:
   - Parameterized SQL only (no SQL injection).
   - Secrets only via environment variables (random 32-byte hex generated if unset).
-  - Strictly no patient clinical data in server access logs.
+  - Strictly no patient clinical data in server access logs or browser console.
   - 501 `{"error":"key not set"}` responses for cloud STT/TTS when keys are absent.
-  - Rate limiting and input size constraints on API endpoints.
+  - Rate limiting and recursive input size constraints on API endpoints.
+
+---
+
+## 7. Limitations
+
+- **Keyword- & Rule-Based Red Flags**: Emergency detection uses keyword and compound-clause rules rather than clinical NLP/ML models, so atypical or unphrased red-flag symptoms can be missed.
+- **Rural Accents Not Tested at Scale**: Speech recognition and slot extraction have been verified with scripted flows and mocked Web Speech APIs, not across large-scale live rural Hindi/Tamil dialect cohorts.
+- **Google Chrome Dependency for Live Voice**: Live browser speech recognition relies on Google Chrome's Web Speech API (which requires internet connectivity and sends audio to Google); other browsers and offline environments fall back to scripted demo flows or nurse-assisted typing.

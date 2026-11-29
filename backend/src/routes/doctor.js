@@ -5,6 +5,18 @@ const { decrypt } = require('../utils/crypto');
 
 const router = express.Router();
 
+function parseAssociatedSymptoms(raw) {
+  const decrypted = decrypt(raw);
+  if (typeof decrypted === 'string' && decrypted.startsWith('{')) {
+    try {
+      return JSON.parse(decrypted);
+    } catch {
+      return decrypted;
+    }
+  }
+  return decrypted;
+}
+
 /**
  * GET /api/doctor/summaries
  * Lists confirmed patient summaries for doctor review, ordered by urgent flag first.
@@ -43,9 +55,11 @@ router.get('/summaries', verifyToken, requireRole(['doctor', 'admin']), async (r
       duration: decrypt(row.encrypted_duration),
       severity: decrypt(row.encrypted_severity),
       location: decrypt(row.encrypted_location),
-      associatedSymptoms: decrypt(row.encrypted_associated_symptoms),
+      bodyLocation: decrypt(row.encrypted_location),
+      associatedSymptoms: parseAssociatedSymptoms(row.encrypted_associated_symptoms),
       medicinesTaken: decrypt(row.encrypted_medicines),
       history: decrypt(row.encrypted_history),
+      existingIllnesses: decrypt(row.encrypted_history),
       createdAt: row.created_at,
       clinicalNotice: 'PRE-CONSULTATION INTAKE RECORD ONLY - NOT A MEDICAL DIAGNOSIS OR PRESCRIPTION'
     }));
@@ -98,9 +112,11 @@ router.get('/summaries/:id', verifyToken, requireRole(['doctor', 'admin']), asyn
       duration: decrypt(row.encrypted_duration),
       severity: decrypt(row.encrypted_severity),
       location: decrypt(row.encrypted_location),
-      associatedSymptoms: decrypt(row.encrypted_associated_symptoms),
+      bodyLocation: decrypt(row.encrypted_location),
+      associatedSymptoms: parseAssociatedSymptoms(row.encrypted_associated_symptoms),
       medicinesTaken: decrypt(row.encrypted_medicines),
       history: decrypt(row.encrypted_history),
+      existingIllnesses: decrypt(row.encrypted_history),
       createdAt: row.created_at,
       clinicalNotice: 'PRE-CONSULTATION INTAKE RECORD ONLY - NOT A MEDICAL DIAGNOSIS OR PRESCRIPTION'
     };

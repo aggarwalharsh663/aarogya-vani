@@ -595,22 +595,37 @@ const RED_FLAGS = [
   }
 ];
 
+const NEGATION_PATTERN = /(?:^|\s)(?:no|not|without|nahi|nahin|na|illa|illai|नहीं|ना|இல்லை)(?=\s|$)/;
+
+function splitClauses(text) {
+  return text.split(/[,;.!?]|\b(?:but|and|aur|par|lekin|aana|ஆனால்)\b/i)
+    .map(c => c.trim())
+    .filter(Boolean);
+}
+
 function detectRedFlags(transcript, lang) {
   if (!transcript || typeof transcript !== 'string') {
     return { hasRedFlag: false, flags: [] };
   }
 
   const normalized = transcript.slice(0, 5000).toLowerCase();
+  const clauses = splitClauses(normalized);
   const langConfig = lang ? getLanguageConfig(lang) : null;
   const matchedFlags = [];
 
   for (const flag of RED_FLAGS) {
     const configPhrases = langConfig?.redFlagPhrases?.[flag.id] || [];
     const allKeywords = [...flag.keywords, ...configPhrases];
-    const directMatch = allKeywords.some(kw => normalized.includes(kw.toLowerCase()));
-    const compoundMatch = flag.compoundTrigger ? flag.compoundTrigger(normalized) : false;
 
-    if (directMatch || compoundMatch) {
+    // Check each clause independently so "no chest pain, but breathing difficulty" still flags breathing difficulty
+    const triggeredInClause = clauses.some(clause => {
+      const directMatch = allKeywords.some(kw => clause.includes(kw.toLowerCase()));
+      const compoundMatch = flag.compoundTrigger ? flag.compoundTrigger(clause) : false;
+      if (!directMatch && !compoundMatch) return false;
+      return !NEGATION_PATTERN.test(clause);
+    });
+
+    if (triggeredInClause) {
       matchedFlags.push({
         id: flag.id,
         category: flag.category,

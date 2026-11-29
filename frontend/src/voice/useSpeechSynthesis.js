@@ -36,7 +36,20 @@ export function createSpeechSynthesisController({
   onSpeakingChange,
   onTextFallbackChange
 } = {}) {
+  // Retain active utterance & safety timer to prevent Chrome GC bug and hung onend events
+  let activeUtterance = null;
+  let safetyTimer = null;
+
+  const clearTimers = () => {
+    if (safetyTimer) {
+      clearTimeout(safetyTimer);
+      safetyTimer = null;
+    }
+    activeUtterance = null;
+  };
+
   const speak = (text, language = 'hi', onDone) => {
+    clearTimers();
     if (!text || typeof text !== 'string') {
       if (typeof onDone === 'function') onDone();
       return { spoken: false, textFallback: null };
@@ -64,6 +77,7 @@ export function createSpeechSynthesisController({
     try {
       synth.cancel();
       const utterance = new UtteranceCtor(text);
+      activeUtterance = utterance;
       utterance.lang = cfg.speechLocale || (language === 'ta' ? 'ta-IN' : 'hi-IN');
       utterance.rate = DEFAULT_SPEECH_RATE;
       if (matchedVoice) {
@@ -72,7 +86,11 @@ export function createSpeechSynthesisController({
 
       if (onSpeakingChange) onSpeakingChange(true);
 
+      let finished = false;
       const finish = () => {
+        if (finished) return;
+        finished = true;
+        clearTimers();
         if (onSpeakingChange) onSpeakingChange(false);
         if (typeof onDone === 'function') onDone();
       };
@@ -83,9 +101,17 @@ export function createSpeechSynthesisController({
         finish();
       };
 
+      // Safety timeout in case browser speechSynthesis hangs without firing onend
+      const estimatedMs = Math.min(20000, Math.max(4000, text.length * 140));
+      safetyTimer = setTimeout(finish, estimatedMs);
+      if (typeof safetyTimer.unref === 'function') {
+        safetyTimer.unref();
+      }
+
       synth.speak(utterance);
       return { spoken: true, hasVoice, voiceName: matchedVoice?.name || null, textFallback: hasVoice ? null : text };
     } catch {
+      clearTimers();
       if (onSpeakingChange) onSpeakingChange(false);
       if (onTextFallbackChange) onTextFallbackChange(text);
       if (typeof onDone === 'function') onDone();
@@ -94,6 +120,7 @@ export function createSpeechSynthesisController({
   };
 
   const stop = () => {
+    clearTimers();
     const synth = getSynth();
     if (synth && typeof synth.cancel === 'function') {
       try { synth.cancel(); } catch {}

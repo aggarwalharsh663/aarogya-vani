@@ -138,12 +138,14 @@ export function DoctorScreen({ summaries = [], onBackToNurse, isLoading: propLoa
                   </div>
                   <div>
                     <span style={{ fontSize: '0.85rem', color: COLORS.textSecondary, display: 'block', fontWeight: '700' }}>Body Location</span>
-                    <span style={{ color: COLORS.textPrimary }}>{activeItem.bodyLocation || 'Not specified'}</span>
+                    <span style={{ color: COLORS.textPrimary }}>{activeItem.bodyLocation || activeItem.location || 'Not specified'}</span>
                   </div>
                   <div>
                     <span style={{ fontSize: '0.85rem', color: COLORS.textSecondary, display: 'block', fontWeight: '700' }}>Associated Symptoms</span>
                     <span style={{ color: COLORS.textPrimary }}>
-                      Fever: {activeItem.associatedSymptoms?.fever || 'None reported'} • Vomiting: {activeItem.associatedSymptoms?.vomiting || 'None reported'}
+                      {typeof activeItem.associatedSymptoms === 'string'
+                        ? activeItem.associatedSymptoms
+                        : `Fever: ${activeItem.associatedSymptoms?.fever || 'None reported'} • Vomiting: ${activeItem.associatedSymptoms?.vomiting || 'None reported'}`}
                     </span>
                   </div>
                   <div>
@@ -152,7 +154,7 @@ export function DoctorScreen({ summaries = [], onBackToNurse, isLoading: propLoa
                   </div>
                   <div>
                     <span style={{ fontSize: '0.85rem', color: COLORS.textSecondary, display: 'block', fontWeight: '700' }}>Existing History</span>
-                    <span style={{ color: COLORS.textPrimary }}>{activeItem.existingIllnesses || 'None reported'}</span>
+                    <span style={{ color: COLORS.textPrimary }}>{activeItem.existingIllnesses || activeItem.history || 'None reported'}</span>
                   </div>
                 </div>
               )}

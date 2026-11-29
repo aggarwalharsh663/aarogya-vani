@@ -23,7 +23,7 @@ export function PatientVoiceScreen({
   const [typedInput, setTypedInput] = useState('');
   const [assignedToken, setAssignedToken] = useState(sessionMeta?.tokenNumber || 'A-102');
   const sessionIdRef = useRef(sessionMeta?.sessionId || null);
-  const lastSentTranscriptRef = useRef('');
+  const lastSentSeqRef = useRef(null);
 
   const {
     status,
@@ -35,6 +35,7 @@ export function PatientVoiceScreen({
     errorMessage,
     isOffline,
     nurseAssistMode,
+    lastFinalTurn,
     start,
     stop,
     answerYesNo,
@@ -51,22 +52,25 @@ export function PatientVoiceScreen({
     }
   }, [urgent, assignedToken, transcript, onUrgentAlert]);
 
-  // Sync voice turns to backend session API when authenticated
+  // Sync finalized voice turns to backend session API when authenticated and online
   useEffect(() => {
     const { token } = getAuthSession();
-    if (!token || !sessionIdRef.current || !transcript || transcript === lastSentTranscriptRef.current) {
+    const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+    if (!online || isOffline || !token || !sessionIdRef.current || !lastFinalTurn?.text) {
       return;
     }
-    if (status === 'thinking' || status === 'confirming' || status === 'urgent') {
-      lastSentTranscriptRef.current = transcript;
-      submitVoiceTurn(sessionIdRef.current, transcript, 0.92).catch(() => {});
+    if (lastFinalTurn.seq === lastSentSeqRef.current) {
+      return;
     }
-  }, [status, transcript]);
+    lastSentSeqRef.current = lastFinalTurn.seq;
+    submitVoiceTurn(sessionIdRef.current, lastFinalTurn.text, lastFinalTurn.confidence || 0.92).catch(() => {});
+  }, [lastFinalTurn, isOffline]);
 
   const handleConsentAccept = async () => {
     setConsentGiven(true);
     const { token } = getAuthSession();
-    if (token) {
+    const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+    if (token && online && !isOffline) {
       try {
         if (!sessionIdRef.current) {
           const created = await createSession(language);
@@ -92,7 +96,8 @@ export function PatientVoiceScreen({
   const handleConfirmYesNo = async (confirmed) => {
     answerYesNo(confirmed);
     const { token } = getAuthSession();
-    if (confirmed && token && sessionIdRef.current) {
+    const online = typeof navigator === 'undefined' ? true : navigator.onLine;
+    if (confirmed && token && online && !isOffline && sessionIdRef.current) {
       try {
         await buildServerSummary(sessionIdRef.current);
         await confirmServerSummary(sessionIdRef.current, true);

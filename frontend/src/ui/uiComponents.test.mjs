@@ -240,6 +240,46 @@ test('UI-16: All 4 3D fallback triggers (WebGL disabled, prefers-reduced-motion,
   }
 });
 
+import fs from 'node:fs';
+import path from 'node:path';
+
+test('UI-17: Security - Transcripts render as escaped text (no XSS) and zero unsafe DOM sinks exist in ui/screens', () => {
+  const xssPayload = '<img src=x onerror=alert(1)>';
+  const html = renderToStaticMarkup(
+    React.createElement(DoctorScreen, {
+      summaries: [{
+        tokenNumber: 'A-999',
+        isUrgent: false,
+        intakeLanguage: 'hi',
+        chiefComplaint: xssPayload
+      }]
+    })
+  );
+  assert.ok(!html.includes('<img src=x'), 'XSS payload must never render as raw HTML');
+  assert.ok(html.includes('&lt;img src=x'), 'XSS payload must be HTML-escaped as text');
+
+  const dirsToScan = [
+    path.resolve(process.cwd(), 'src/ui'),
+    path.resolve(process.cwd(), 'src/screens')
+  ];
+  for (const dir of dirsToScan) {
+    for (const file of fs.readdirSync(dir)) {
+      if (!file.endsWith('.js') && !file.endsWith('.jsx')) continue;
+      const content = fs.readFileSync(path.join(dir, file), 'utf8');
+      assert.equal(/dangerouslySetInnerHTML|\.innerHTML\s*=/.test(content), false, `Unsafe sink in ${file}`);
+    }
+  }
+});
+
+test('UI-18: MicOrb3DCanvas disposes geometries, materials, renderer, and animation frames on unmount', () => {
+  const canvasSource = fs.readFileSync(path.resolve(process.cwd(), 'src/ui/MicOrb3DCanvas.jsx'), 'utf8');
+  assert.ok(canvasSource.includes('cancelAnimationFrame('));
+  assert.ok(canvasSource.includes('.dispose()'));
+  assert.ok(canvasSource.includes('renderer.dispose()'));
+  assert.ok(canvasSource.includes('webglcontextlost'));
+  assert.ok(canvasSource.includes('visibilitychange'));
+});
+
 console.log('\n===============================================================');
 console.log(` FRONTEND UI TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

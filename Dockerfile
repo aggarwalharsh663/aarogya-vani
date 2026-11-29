@@ -13,10 +13,11 @@ COPY voice-core/ ./voice-core/
 WORKDIR /workspace/voice-core
 RUN node -e "require('./src'); console.log('voice-core verification passed');"
 
-# Copy and build React frontend with Vite
+# Copy and build React frontend with Vite (never download Playwright browsers)
 WORKDIR /workspace/frontend
-COPY frontend/package.json ./
-RUN npm install
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 

@@ -58,7 +58,20 @@ export function createSpeechRecognitionController({
 
     const langConfig = getLanguageConfig(language);
 
+    // Abort any lingering instance to avoid InvalidStateError in Chrome
+    if (recognition) {
+      try {
+        recognition.onstart = null;
+        recognition.onresult = null;
+        recognition.onerror = null;
+        recognition.onend = null;
+        recognition.abort();
+      } catch {}
+      recognition = null;
+    }
+
     try {
+      let receivedFinalResult = false;
       recognition = new SpeechRecognition();
       recognition.continuous = false;
       recognition.interimResults = true;
@@ -76,11 +89,14 @@ export function createSpeechRecognitionController({
         const idx = event.resultIndex || 0;
         const alternative = event.results[idx][0];
         const text = alternative.transcript || '';
-        const confidence = typeof alternative.confidence === 'number' ? alternative.confidence : 0.9;
+        // Chrome/Android often returns confidence=0 when confidence scoring is unavailable
+        const rawConfidence = typeof alternative.confidence === 'number' ? alternative.confidence : 0.9;
+        const confidence = (rawConfidence === 0 && text.trim().length > 0) ? 0.85 : rawConfidence;
 
         if (onTranscript) onTranscript(text);
 
         if (event.results[idx].isFinal) {
+          receivedFinalResult = true;
           setListening(false);
           clearSilenceTimer();
 
@@ -98,6 +114,7 @@ export function createSpeechRecognitionController({
       };
 
       recognition.onerror = (event) => {
+        receivedFinalResult = true;
         setListening(false);
         clearSilenceTimer();
         const errCode = event?.error || 'recognition_error';
@@ -120,8 +137,13 @@ export function createSpeechRecognitionController({
       };
 
       recognition.onend = () => {
+        const wasListening = isListening;
         setListening(false);
         clearSilenceTimer();
+        // If Chrome VAD ended recognition without emitting a final result or error, notify via onSilenceTimeout
+        if (wasListening && !receivedFinalResult && onSilenceTimeout) {
+          onSilenceTimeout();
+        }
       };
 
       recognition.start();

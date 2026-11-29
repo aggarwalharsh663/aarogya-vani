@@ -11,21 +11,24 @@ export default function App() {
   const [sampleKey, setSampleKey] = useState('hindiFever');
   const [urgentSessions, setUrgentSessions] = useState([]);
   const [summaries, setSummaries] = useState([]);
+  const [activeSessionMeta, setActiveSessionMeta] = useState(null);
 
   const handleStartDemo = (role) => {
-    setCurrentScreen('nurse');
+    setCurrentScreen(role === 'doctor' ? 'doctor' : 'nurse');
   };
 
   const handleSelectSample = (key) => {
     setSampleKey(key);
     setIsSampleMode(true);
+    setActiveSessionMeta(null);
     setSelectedLanguage(key === 'tamilEmergency' ? 'ta' : 'hi');
     setCurrentScreen('patientVoice');
   };
 
-  const handleStartPatientIntake = (language) => {
+  const handleStartPatientIntake = (language, sessionMeta = null) => {
     setSelectedLanguage(language);
     setIsSampleMode(false);
+    setActiveSessionMeta(sessionMeta);
     setCurrentScreen('patientVoice');
   };
 
@@ -88,6 +91,7 @@ export default function App() {
             language={selectedLanguage}
             isSample={isSampleMode}
             sampleKey={sampleKey}
+            sessionMeta={activeSessionMeta}
             onUrgentAlert={handleUrgentAlert}
             onComplete={handlePatientComplete}
             onBackToNurse={() => setCurrentScreen('nurse')}

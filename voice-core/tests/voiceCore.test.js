@@ -304,7 +304,30 @@ test('VC-30: Security - prototype-like keys in text do not pollute extractedStat
 test('VC-31: Security - registerLanguage rejects invalid or prototype-polluting language codes', () => {
   assert.throws(() => registerLanguage({ code: '__proto__' }), /Invalid language code/);
   assert.throws(() => registerLanguage({ code: '12' }), /Invalid language code/);
+  assert.strictEqual(getLanguageConfig('__proto__').code, 'hi');
   assert.strictEqual(getLanguageConfig('toString').code, 'hi');
+});
+
+test('VC-32: Negation like "no chest pain" does not false-positive red flags while multi-clause still flags unnegated', () => {
+  assert.strictEqual(detectRedFlags('no chest pain', 'hi').hasRedFlag, false);
+  assert.strictEqual(detectRedFlags('chhati me dard nahi hai', 'hi').hasRedFlag, false);
+  assert.strictEqual(detectRedFlags('nenju vali illai', 'ta').hasRedFlag, false);
+  const mixed = detectRedFlags('no chest pain, but breathing difficulty', 'hi');
+  assert.strictEqual(mixed.hasRedFlag, true);
+  assert.strictEqual(mixed.flags[0].id, 'BREATHING_DIFFICULTY');
+});
+
+test('VC-33: Security - ReDoS resilience with 100,000-char input completes quickly', () => {
+  const huge = 'a'.repeat(100000);
+  const t0 = Date.now();
+  const slots = extractSlots(huge, 'hi');
+  const rf = detectRedFlags(huge, 'hi');
+  const yn = parseYesNo(huge, 'hi');
+  const elapsedMs = Date.now() - t0;
+  assert.strictEqual(rf.hasRedFlag, false);
+  assert.strictEqual(yn, 'unclear');
+  assert.ok(slots && typeof slots === 'object');
+  assert.ok(elapsedMs < 250, `Expected < 250ms, took ${elapsedMs}ms`);
 });
 
 console.log('\n===============================================================');

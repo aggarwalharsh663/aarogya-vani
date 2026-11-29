@@ -20,7 +20,7 @@ export function NurseScreen({ onStartIntake, onViewDoctorScreen, urgentSessions 
     setIsStarting(true);
     let sessionMeta = { language: selectedLang };
 
-    if (token) {
+    if (token && (typeof navigator === 'undefined' || navigator.onLine)) {
       try {
         const created = await createSession(selectedLang);
         sessionMeta = {

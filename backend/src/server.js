@@ -89,13 +89,33 @@ app.use(
 );
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 
-// Payload validator: check for over-long strings across request fields
+// Payload validator: check for over-long strings recursively across request fields
+function findOversizedStringField(value, pathPrefix = '', depth = 0) {
+  if (depth > 10 || value == null) return null;
+  if (typeof value === 'string') {
+    return value.length > 5000 ? (pathPrefix || 'body') : null;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const hit = findOversizedStringField(value[i], `${pathPrefix}[${i}]`, depth + 1);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  if (typeof value === 'object') {
+    for (const [key, val] of Object.entries(value)) {
+      const hit = findOversizedStringField(val, pathPrefix ? `${pathPrefix}.${key}` : key, depth + 1);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
 app.use((req, res, next) => {
   if (req.body && typeof req.body === 'object') {
-    for (const [key, val] of Object.entries(req.body)) {
-      if (typeof val === 'string' && val.length > 5000) {
-        return res.status(400).json({ error: `Validation Error: Field "${key}" exceeds 5000 character length limit` });
-      }
+    const oversizedField = findOversizedStringField(req.body);
+    if (oversizedField) {
+      return res.status(400).json({ error: `Validation Error: Field "${oversizedField}" exceeds 5000 character length limit` });
     }
   }
   next();
