@@ -4,6 +4,14 @@ import { UnsupportedBrowserScreen } from './UnsupportedBrowserScreen';
 import { LoginScreen } from './LoginScreen';
 import { demoLogin } from './apiClient';
 
+const WALL_GLYPHS = [
+  'अ', 'ப', 'ब', 'ம', 'क', 'த',
+  'வ', 'न', 'அ', 'स', 'ந', 'ह',
+  'र', 'க', 'म', 'ல', 'ज', 'ச',
+  'த', 'प', 'எ', 'द', 'ஆ', 'ग',
+  'ल', 'உ', 'व', 'இ', 'त', 'ய'
+];
+
 export function LandingScreen({
   onStartDemo,
   onSelectSamplePatient,
@@ -55,16 +63,27 @@ export function LandingScreen({
   return (
     <div
       style={{
+        position: 'relative',
         minHeight: '100vh',
         backgroundColor: COLORS.bgTable,
         fontFamily: TYPE_SCALE.fontFamily,
-        padding: '1rem 1.15rem 1.75rem 1.15rem',
+        padding: '0.85rem 1.15rem 1.5rem 1.15rem',
         display: 'flex',
         flexDirection: 'column',
-        alignItems: 'center'
+        alignItems: 'center',
+        overflowX: 'hidden'
       }}
     >
-      <div style={{ width: '100%', maxWidth: '520px', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {/* Decorative subtle clinic wall pattern on wide viewports (>= 900px) */}
+      <div className="av-wall-glyphs" aria-hidden="true">
+        {WALL_GLYPHS.map((glyph, idx) => (
+          <span key={idx} style={{ transform: idx % 2 === 0 ? 'rotate(-6deg)' : 'rotate(6deg)' }}>
+            {glyph}
+          </span>
+        ))}
+      </div>
+
+      <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: '520px', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
         {/* Minimal top utility row: only a small Settings gear */}
         <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
           <button
@@ -143,30 +162,35 @@ export function LandingScreen({
 
         {demoError && <StatusBanner status="error" message={demoError} />}
 
-        {/* Hero 3D Mic centered inside printed perforated Token Slip (>= 45vh on phones) */}
+        {/* Hero 3D Mic (~45vh inside tighter printed Token Slip) */}
         <MicOrb3D
           status="idle"
-          hero={true}
           showLiteToggle={false}
           liteMode={liteMode}
           onToggleLiteMode={onToggleLiteMode}
           onClick={() => launchDemo('nurse', 'hi')}
-          label="Aarogya Vani"
+          heightStyle="clamp(250px, 43vh, 344px)"
+          label=""
+          ariaLabel="Aarogya Vani — Speak in Hindi or Tamil"
         />
 
-        {/* Two very large Language Keys labelled in native script ONLY */}
+        {/* Primary Actions: Two large (>=96px) yellow native Language Keys */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.9rem' }}>
           <KeyButton
-            tone="neutral"
+            tone="primary"
             fullWidth={true}
+            minHeight="104px"
+            fontSize="1.85rem"
             disabled={isLoadingDemo}
             onClick={() => launchDemo('nurse', 'hi')}
           >
             हिन्दी
           </KeyButton>
           <KeyButton
-            tone="neutral"
+            tone="primary"
             fullWidth={true}
+            minHeight="104px"
+            fontSize="1.85rem"
             disabled={isLoadingDemo}
             onClick={() => launchDemo('nurse', 'ta')}
           >
@@ -174,10 +198,10 @@ export function LandingScreen({
           </KeyButton>
         </div>
 
-        {/* Primary Evaluator Key */}
+        {/* Smaller Secondary White Evaluator Key */}
         <Button
-          variant="primary"
-          size="xl"
+          variant="secondary"
+          size="lg"
           fullWidth={true}
           disabled={isLoadingDemo}
           onClick={() => launchDemo('nurse')}

@@ -83,7 +83,7 @@ test('UI-05: StatusBanner renders aria-live="assertive" for urgent and "polite" 
   assert.ok(listenHtml.includes('OFFLINE'));
 });
 
-test('UI-06: MicOrb3D falls back to CSS-only when liteMode, low memory/cores, or no WebGL', () => {
+test('UI-06: MicOrb3D falls back to CSS-only when liteMode, low memory/cores, or no WebGL and localizes Tap to speak', () => {
   assert.equal(shouldUseCssMicFallback({ liteMode: true }), true);
   assert.equal(shouldUseCssMicFallback({ liteMode: false }), true); // No WebGL in Node SSR
   const html = renderToStaticMarkup(React.createElement(MicOrb3D, { status: 'listening', liteMode: true, showLiteToggle: true }));
@@ -91,19 +91,29 @@ test('UI-06: MicOrb3D falls back to CSS-only when liteMode, low memory/cores, or
   assert.ok(html.includes('aria-live="polite"'));
   assert.ok(html.includes('av-token-slip'));
   assert.ok(html.includes('Lite mode: ON (CSS)'));
+
+  const hiErrHtml = renderToStaticMarkup(React.createElement(MicOrb3D, { status: 'error', language: 'hi', liteMode: true }));
+  const taErrHtml = renderToStaticMarkup(React.createElement(MicOrb3D, { status: 'error', language: 'ta', liteMode: true }));
+  assert.ok(hiErrHtml.includes('बोलने के लिए दबाएं'));
+  assert.ok(taErrHtml.includes('பேச தொடுங்கள்'));
+  assert.equal(hiErrHtml.includes('Tap to speak'), false);
+  assert.equal(taErrHtml.includes('Tap to speak'), false);
 });
 
-test('UI-07: LandingScreen renders native बोलिए · பேசுங்கள், native हिन्दी/தமிழ் keys, Try the demo, and secondary samples', () => {
+test('UI-07: LandingScreen renders yellow >=96px हिन्दी/தமிழ் primary keys, smaller white Try the demo, and decorative glyph wall', () => {
   const html = renderToStaticMarkup(React.createElement(LandingScreen, {}));
   assert.ok(html.includes('बोलिए · பேசுங்கள்'));
   assert.ok(html.includes('हिन्दी'));
   assert.ok(html.includes('தமிழ்'));
+  assert.ok(html.includes('min-height:104px'));
+  assert.ok(html.includes('av-wall-glyphs'));
   assert.ok(html.includes('Try the demo'));
   assert.ok(html.includes('Sample patient'));
   assert.ok(html.includes('Urgent sample'));
   assert.ok(html.includes('Staff sign in'));
   assert.ok(html.includes('About this prototype'));
   assert.ok(html.includes('Pre-consultation intake. Not medical advice. Demo data only.'));
+  assert.equal(html.includes('>Aarogya Vani<'), false);
 });
 
 test('UI-08: NurseScreen renders large Hindi/Tamil KeyButtons and urgent alert list', () => {

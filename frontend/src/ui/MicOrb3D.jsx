@@ -28,11 +28,11 @@ export function shouldUseCssMicFallback({ liteMode = false } = {}) {
   return false;
 }
 
-function MicCssFallback({ status = 'idle' }) {
+function MicCssFallback({ status = 'idle', heightStyle = 'clamp(240px, 43vh, 344px)' }) {
   const isListening = status === 'listening';
-  const isSpeaking = status === 'speaking';
   const isUrgent = status === 'urgent';
-  const fill = isUrgent ? COLORS.danger : isListening ? COLORS.primary : isSpeaking ? COLORS.teal : COLORS.teal;
+  const fill = isUrgent ? COLORS.danger : isListening ? COLORS.primary : COLORS.micTeal;
+  const highlightFill = isUrgent ? '#F7A999' : isListening ? '#FFF3B8' : COLORS.micHighlight;
   const stroke = COLORS.ink;
 
   return (
@@ -43,23 +43,33 @@ function MicCssFallback({ status = 'idle' }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '1rem'
+        width: '100%',
+        height: heightStyle,
+        padding: '0.15rem 0'
       }}
     >
       <svg
-        width="124"
-        height="156"
-        viewBox="0 0 64 80"
+        viewBox="0 0 80 94"
+        style={{ height: '100%', width: 'auto', maxWidth: '100%', display: 'block' }}
         fill="none"
-        stroke={stroke}
-        strokeWidth="3.5"
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <rect x="20" y="6" width="24" height="38" rx="12" fill={fill} />
-        <path d="M12 34v4a20 20 0 0 0 40 0v-4" />
-        <line x1="32" y1="58" x2="32" y2="72" />
-        <rect x="18" y="70" width="28" height="6" rx="3" fill={COLORS.primary} />
+        {/* Hard offset drop shadow (zero blur) */}
+        <g transform="translate(5, 5)" fill={COLORS.ink}>
+          <rect x="24" y="6" width="26" height="42" rx="13" />
+          <path d="M15 36v5a22 22 0 0 0 44 0v-5" stroke={COLORS.ink} strokeWidth="5" fill="none" />
+          <rect x="20" y="75" width="34" height="8" rx="4" />
+        </g>
+
+        {/* Brighter teal capsule with one hard highlight stripe */}
+        <rect x="24" y="6" width="26" height="42" rx="13" fill={fill} stroke={stroke} strokeWidth="3.5" />
+        <rect x="29" y="13" width="5.5" height="22" rx="2.75" fill={highlightFill} stroke="none" />
+
+        {/* Cradle, stem, and flat base strictly in ink (#13221C) */}
+        <path d="M15 36v5a22 22 0 0 0 44 0v-5" stroke={stroke} strokeWidth="4.2" fill="none" />
+        <line x1="37" y1="63" x2="37" y2="75" stroke={stroke} strokeWidth="4.5" />
+        <rect x="20" y="75" width="34" height="8" rx="4" fill={COLORS.ink} stroke={stroke} strokeWidth="2" />
       </svg>
     </div>
   );
@@ -71,14 +81,14 @@ const LOCALIZED_ORB_LABELS = {
     listening: 'सुन रहे हैं...',
     thinking: 'समझ रहे हैं...',
     speaking: 'बोल रहे हैं...',
-    urgent: 'तुरंत नर्स को बताएं'
+    urgent: 'अभी तुरंत नर्स को बताएं'
   },
   ta: {
-    idle: 'பேச அழுத்தவும்',
+    idle: 'பேச தொடுங்கள்',
     listening: 'கேட்கிறது...',
     thinking: 'சிந்திக்கிறது...',
     speaking: 'பேசுகிறது...',
-    urgent: 'உடனடியாக செவிலியரிடம் கூறுங்கள்'
+    urgent: 'உடனடியாக செவிலியரிடம் சொல்லுங்கள்'
   }
 };
 
@@ -88,10 +98,11 @@ export function MicOrb3D({
   onClick,
   disabled = false,
   label = 'Tap to speak',
+  ariaLabel,
+  heightStyle = 'clamp(240px, 43vh, 344px)',
   liteMode: externalLiteMode = false,
   onToggleLiteMode,
   showLiteToggle = false,
-  hero = true,
   tokenChip = null
 }) {
   const [internalLite, setInternalLite] = useState(false);
@@ -106,10 +117,11 @@ export function MicOrb3D({
   const isListening = status === 'listening';
   const isUrgent = status === 'urgent';
 
-  let statusLabel = label;
-  if (language && LOCALIZED_ORB_LABELS[language]) {
-    statusLabel = LOCALIZED_ORB_LABELS[language][status] || label || LOCALIZED_ORB_LABELS[language].idle;
-  } else {
+  let statusLabel = '';
+  const langLabels = language ? LOCALIZED_ORB_LABELS[language] : null;
+  if (langLabels) {
+    statusLabel = langLabels[status] || langLabels.idle;
+  } else if (label) {
     statusLabel = isUrgent
       ? 'URGENT'
       : isListening
@@ -127,10 +139,9 @@ export function MicOrb3D({
         type="button"
         onClick={onClick}
         disabled={disabled}
-        aria-label={statusLabel}
+        aria-label={ariaLabel || statusLabel || 'Tap to speak'}
         className="av-tactile-btn av-token-slip"
         style={{
-          minHeight: hero ? '45vh' : '240px',
           minWidth: '164px',
           cursor: disabled ? 'not-allowed' : 'pointer',
           opacity: disabled ? 0.65 : 1,
@@ -140,36 +151,42 @@ export function MicOrb3D({
         }}
       >
         {tokenChip && (
-          <div style={{ fontSize: '0.85rem', fontWeight: '800', letterSpacing: '0.08em', textTransform: 'uppercase', color: COLORS.textSecondary, marginBottom: '0.35rem' }}>
+          <div style={{ fontSize: '0.85rem', fontWeight: '800', letterSpacing: '0.08em', textTransform: 'uppercase', color: COLORS.textSecondary, marginBottom: '0.25rem' }}>
             {tokenChip}
           </div>
         )}
         <div className="av-token-perf-top" aria-hidden="true" />
 
-        <div style={{ flex: 1, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           {useCss ? (
-            <MicCssFallback status={status} />
+            <MicCssFallback status={status} heightStyle={heightStyle} />
           ) : (
-            <Suspense fallback={<MicCssFallback status={status} />}>
-              <LazyMicOrb3DCanvas status={status} onContextLost={() => setWebglFailed(true)} />
+            <Suspense fallback={<MicCssFallback status={status} heightStyle={heightStyle} />}>
+              <LazyMicOrb3DCanvas
+                status={status}
+                heightStyle={heightStyle}
+                onContextLost={() => setWebglFailed(true)}
+              />
             </Suspense>
           )}
         </div>
 
-        <div
-          role="status"
-          aria-live="polite"
-          style={{
-            marginTop: '0.5rem',
-            fontFamily: TYPE_SCALE.displayFontFamily,
-            fontSize: '1.25rem',
-            fontWeight: '800',
-            color: isUrgent ? COLORS.danger : COLORS.ink,
-            textAlign: 'center'
-          }}
-        >
-          {statusLabel}
-        </div>
+        {statusLabel && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              marginTop: '0.2rem',
+              fontFamily: TYPE_SCALE.displayFontFamily,
+              fontSize: '1.25rem',
+              fontWeight: '800',
+              color: isUrgent ? COLORS.danger : COLORS.ink,
+              textAlign: 'center'
+            }}
+          >
+            {statusLabel}
+          </div>
+        )}
 
         <div className="av-token-perf-bottom" aria-hidden="true" />
       </button>

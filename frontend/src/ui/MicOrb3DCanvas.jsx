@@ -8,7 +8,12 @@ import * as THREE from 'three';
  * - Reacts to status: idle | listening | speaking | urgent
  * - Caps devicePixelRatio at 1.5, pauses on document.hidden, disposes cleanly on unmount
  */
-export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onContextLost }) {
+export default function MicOrb3DCanvas({
+  status = 'idle',
+  voiceLevel = 0.5,
+  heightStyle = 'clamp(240px, 43vh, 344px)',
+  onContextLost
+}) {
   const containerRef = useRef(null);
   const statusRef = useRef(status);
   const voiceLevelRef = useRef(voiceLevel);
@@ -39,62 +44,82 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
 
-    const width = 200;
-    const height = 200;
+    const width = 280;
+    const height = 310;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-    renderer.setSize(width, height);
+    renderer.setSize(width, height, false);
+    renderer.domElement.style.height = heightStyle;
+    renderer.domElement.style.width = 'auto';
+    renderer.domElement.style.maxWidth = '100%';
+    renderer.domElement.style.display = 'block';
     container.replaceChildren();
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 50);
-    camera.position.set(0, 0.4, 4.2);
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 50);
+    camera.position.set(0, 0.28, 3.85);
 
-    // One soft key light + gentle warm fill
-    const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.85);
-    keyLight.position.set(-2.2, 3.2, 3.5);
+    // Crisp studio lighting so brighter teal and ink stand read cleanly
+    const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.95);
+    keyLight.position.set(-2.0, 3.2, 3.8);
     scene.add(keyLight);
 
-    const ambient = new THREE.AmbientLight(0xf7f3ec, 0.75);
+    const ambient = new THREE.AmbientLight(0xffffff, 1.1);
     scene.add(ambient);
 
-    // Single matte clay-like microphone object (low-poly for 4x/6x throttled mobile)
     const micGroup = new THREE.Group();
 
-    const headGeo = new THREE.CapsuleGeometry(0.52, 0.62, 6, 12);
+    const headGeo = new THREE.CapsuleGeometry(0.54, 0.64, 6, 14);
     const headMat = new THREE.MeshStandardMaterial({
-      color: 0x0d6e6e,
-      roughness: 0.88,
+      color: 0x149a95,
+      roughness: 0.65,
       metalness: 0.04
     });
     const headMesh = new THREE.Mesh(headGeo, headMat);
     headMesh.position.y = 0.28;
     micGroup.add(headMesh);
 
-    const ringGeo = new THREE.TorusGeometry(0.68, 0.075, 8, 20, Math.PI);
-    const ringMat = new THREE.MeshStandardMaterial({
-      color: 0x57534e,
-      roughness: 0.82,
-      metalness: 0.08
+    // One hard sticker highlight stripe along front-left of capsule
+    const stripeGeo = new THREE.CapsuleGeometry(0.075, 0.5, 4, 8);
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0x9df4ef });
+    const stripeMesh = new THREE.Mesh(stripeGeo, stripeMat);
+    stripeMesh.position.set(-0.22, 0.34, 0.45);
+    stripeMesh.scale.set(0.85, 1, 0.45);
+    micGroup.add(stripeMesh);
+
+    // Cradle, stem, and flat base in near-black ink (#13221C)
+    const inkMat = new THREE.MeshStandardMaterial({
+      color: 0x13221c,
+      roughness: 0.55,
+      metalness: 0.05
     });
-    const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+
+    const ringGeo = new THREE.TorusGeometry(0.7, 0.08, 8, 22, Math.PI);
+    const ringMesh = new THREE.Mesh(ringGeo, inkMat);
     ringMesh.rotation.z = Math.PI;
     ringMesh.position.y = 0.16;
     micGroup.add(ringMesh);
 
-    const stemGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.42, 10);
-    const stemMesh = new THREE.Mesh(stemGeo, ringMat);
+    const stemGeo = new THREE.CylinderGeometry(0.085, 0.095, 0.44, 10);
+    const stemMesh = new THREE.Mesh(stemGeo, inkMat);
     stemMesh.position.y = -0.7;
     micGroup.add(stemMesh);
 
-    const baseGeo = new THREE.CylinderGeometry(0.45, 0.5, 0.14, 14);
-    const baseMesh = new THREE.Mesh(baseGeo, ringMat);
+    const baseGeo = new THREE.CylinderGeometry(0.48, 0.52, 0.14, 16);
+    const baseMesh = new THREE.Mesh(baseGeo, inkMat);
     baseMesh.position.y = -0.94;
     micGroup.add(baseMesh);
 
+    // Hard offset floor shadow beneath base (zero blur)
+    const shadowGeo = new THREE.CylinderGeometry(0.56, 0.56, 0.04, 18);
+    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x13221c });
+    const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+    shadowMesh.position.set(0.16, -1.03, -0.14);
+    micGroup.add(shadowMesh);
+
     scene.add(micGroup);
 
-    const COLOR_TEAL = new THREE.Color(0x0d6e6e);
+    const COLOR_TEAL = new THREE.Color(0x149a95);
     const COLOR_ACTIVE = new THREE.Color(0xf4c430);
     const COLOR_URGENT = new THREE.Color(0xba381d);
 
@@ -164,22 +189,26 @@ export default function MicOrb3DCanvas({ status = 'idle', voiceLevel = 0.5, onCo
       if (rafId) cancelAnimationFrame(rafId);
       headGeo.dispose();
       headMat.dispose();
+      stripeGeo.dispose();
+      stripeMat.dispose();
       ringGeo.dispose();
-      ringMat.dispose();
+      inkMat.dispose();
       stemGeo.dispose();
       baseGeo.dispose();
+      shadowGeo.dispose();
+      shadowMat.dispose();
       renderer.dispose();
       if (container) container.replaceChildren();
     };
-  }, [onContextLost]);
+  }, [heightStyle, onContextLost]);
 
   return (
     <div
       ref={containerRef}
       aria-hidden="true"
       style={{
-        width: '200px',
-        height: '200px',
+        width: '100%',
+        height: heightStyle,
         margin: '0 auto',
         display: 'flex',
         alignItems: 'center',

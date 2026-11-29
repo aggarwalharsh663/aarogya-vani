@@ -6,21 +6,24 @@ export const RADIUS = '12px';
 
 export const COLORS = {
   bgTable: '#C9E8D8',        // Painted mint-green clinic wall
+  wallPattern: '#B4DEC7',    // Slightly darker mint for decorative wall glyphs (>= 900px)
   bgCard: '#FFFFFF',         // Crisp white paper slip
   bgInset: '#EDF7F1',        // Soft mint paper tray
   ink: '#13221C',            // Near-black ink for 3px borders & hard shadows
   borderCard: '#13221C',
-  textPrimary: '#13221C',    // > 12:1 contrast on white / mint / turmeric
-  textSecondary: '#2C4238',  // > 8:1 contrast on white / mint
-  primary: '#F4C430',        // Turmeric yellow primary key (ink text > 10:1 contrast)
+  textPrimary: '#13221C',    // 15.8:1 on white, 12.1:1 on mint, 11.1:1 on turmeric
+  textSecondary: '#2C4238',  // 10.5:1 on white, 8.1:1 on mint
+  primary: '#F4C430',        // Turmeric yellow primary key (ink text 11.1:1)
   primaryText: '#13221C',
   primaryLip: '#13221C',
-  teal: '#0D6E6E',           // Single teal accent (white text > 5.9:1 contrast)
+  teal: '#0D6E6E',           // Accent teal for YES key & focus ring (white text 5.9:1)
+  micTeal: '#149A95',        // Brighter clinic teal for hero 3D/CSS mic body
+  micHighlight: '#9DF4EF',   // Hard sticker highlight stripe on mic head
   secondary: '#FFFFFF',
   secondaryLip: '#13221C',
   success: '#0D6E6E',        // Teal accent for YES
   successLip: '#13221C',
-  danger: '#BA381D',         // Terracotta for URGENT & NO (white text > 5.5:1 contrast)
+  danger: '#BA381D',         // Terracotta for URGENT & NO (white text 5.5:1)
   dangerLip: '#13221C',
   dangerBg: '#FCEBE7',
   warning: '#F4C430',        // Turmeric warning fill with dark ink

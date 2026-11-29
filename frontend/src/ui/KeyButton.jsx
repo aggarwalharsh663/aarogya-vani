@@ -12,6 +12,8 @@ export function KeyButton({
   selected = false,
   disabled = false,
   fullWidth = false,
+  minHeight = '76px',
+  fontSize = '1.35rem',
   ariaLabel,
   ariaPressed
 }) {
@@ -50,7 +52,7 @@ export function KeyButton({
         alignItems: 'center',
         justifyContent: 'center',
         width: fullWidth ? '100%' : 'auto',
-        minHeight: '76px',
+        minHeight,
         padding: '0.95rem 1.25rem',
         borderRadius: RADIUS,
         backgroundColor: t.bg,
@@ -59,7 +61,7 @@ export function KeyButton({
         boxShadow: '6px 6px 0 #13221C',
         fontFamily: TYPE_SCALE.displayFontFamily,
         fontWeight: '800',
-        fontSize: '1.35rem',
+        fontSize,
         cursor: disabled ? 'not-allowed' : 'pointer',
         opacity: disabled ? 0.6 : 1
       }}

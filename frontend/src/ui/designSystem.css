@@ -53,7 +53,7 @@ body {
   box-shadow: 2px 2px 0 #13221C !important;
 }
 
-/* Perforated printed clinic token slip for hero 3D Mic Orb */
+/* Tighter perforated printed clinic token slip for hero 3D Mic Orb */
 .av-token-slip {
   position: relative;
   width: 100%;
@@ -61,34 +61,73 @@ body {
   border: 3px solid #13221C;
   border-radius: 12px;
   box-shadow: 6px 6px 0 #13221C;
-  min-height: 45vh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 1.25rem 1rem;
+  padding: 0.65rem 0.9rem;
   overflow: hidden;
 }
 
 .av-token-perf-top,
 .av-token-perf-bottom {
-  width: calc(100% + 2rem);
-  height: 10px;
+  width: calc(100% + 1.8rem);
+  height: 6px;
   border-bottom: 3px dashed #13221C;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.35rem;
 }
 
 .av-token-perf-bottom {
   border-bottom: none;
   border-top: 3px dashed #13221C;
   margin-bottom: 0;
-  margin-top: 0.75rem;
+  margin-top: 0.35rem;
+}
+
+/* Decorative low-contrast repeating Devanagari/Tamil glyphs on wide screens (>= 900px) */
+.av-wall-glyphs {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .av-wall-glyphs {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: repeat(5, 1fr);
+    align-items: center;
+    justify-items: center;
+    font-family: 'Noto Sans Devanagari', 'Noto Sans Tamil', 'Plus Jakarta Sans', sans-serif;
+    font-weight: 800;
+    font-size: clamp(3.5rem, 6vw, 5.5rem);
+    color: #B4DEC7;
+    user-select: none;
+  }
 }
 
 .av-confirm-keys {
   display: grid;
   grid-template-columns: 1fr;
   gap: 0.9rem;
+}
+
+.av-nurse-strip {
+  width: 100%;
+  background-color: #13221C;
+  color: #FFFFFF;
+  border: 3px solid #13221C;
+  border-radius: 12px;
+  box-shadow: 6px 6px 0 #2C4238;
+  padding: 0.85rem 1rem;
+}
+
+.av-nurse-strip .av-tactile-btn:focus-visible {
+  outline: 4px solid #F4C430;
+  outline-offset: 3px;
 }
 
 @media (min-width: 640px) {

@@ -31,11 +31,13 @@ const PATIENT_COPY = {
     consentSub: 'बोलना शुरू करें',
     consentSampleNotice: 'नमूना जांच — यह केवल उदाहरण जानकारी है',
     consentOfflineNotice: 'इंटरनेट बंद है — नर्स टाइप करके मदद करेंगी',
+    offlineShort: 'इंटरनेट बंद है — नर्स मदद करेंगी',
+    patientErrorFallback: 'कृपया दोबारा बोलें या नर्स की मदद लें',
     replayLabel: 'सवाल दोबारा सुनें',
     replayReadbackLabel: 'पूरी जानकारी दोबारा सुनें',
-    textOnlyHint: 'टेक्स्ट मोड (बड़ा सवाल)',
     heardPrefix: 'सुना:',
     listeningWait: 'सुन रहे हैं...',
+    transcriptPlaceholder: 'यहाँ आपकी बात दिखेगी',
     confirmTitle: 'अपनी जानकारी जांचें',
     rowDurationLabel: 'कितने समय से',
     rowSeverityLabel: 'कितनी तकलीफ',
@@ -60,11 +62,13 @@ const PATIENT_COPY = {
     consentSub: 'பேசத் தொடங்குங்கள்',
     consentSampleNotice: 'மாதிரிப் பதிவு — இது உதாரணத் தகவல் மட்டுமே',
     consentOfflineNotice: 'இணையம் இல்லை — செவிலியர் தட்டச்சு செய்து உதவுவார்',
+    offlineShort: 'இணையம் இல்லை — செவிலியர் உதவுவார்',
+    patientErrorFallback: 'தயவுசெய்து மீண்டும் பேசவும் அல்லது செவிலியரை அணுகவும்',
     replayLabel: 'கேள்வியை மீண்டும் கேளுங்கள்',
     replayReadbackLabel: 'விவரங்களை மீண்டும் கேளுங்கள்',
-    textOnlyHint: 'எழுத்து முறை (குரல் இல்லை)',
     heardPrefix: 'கேட்டது:',
     listeningWait: 'கேட்கிறது...',
+    transcriptPlaceholder: 'நீங்கள் பேசுவது இங்கே தெரியும்',
     confirmTitle: 'உங்கள் விவரங்களை சரிபார்க்கவும்',
     rowDurationLabel: 'எத்தனை நாட்களாக',
     rowSeverityLabel: 'எவ்வளவு சிரமம்',
@@ -82,6 +86,36 @@ const PATIENT_COPY = {
     thankGoDoctor: 'உங்கள் விவரங்கள் பதிவு செய்யப்பட்டுள்ளன. மருத்துவரைச் சந்திக்கவும்.'
   }
 };
+
+function splitBilingualError(message, copy, isOffline) {
+  if (!message) {
+    return {
+      patientText: isOffline ? copy.offlineShort : '',
+      nurseText: isOffline ? 'Offline — live SpeechRecognition unavailable, please type below.' : ''
+    };
+  }
+  const match = String(message).match(/^(.*?)\s*\((?:Nurse:?\s*)?([^)]+)\)\s*$/i);
+  if (match) {
+    const rawPatient = match[1].trim();
+    const nurseText = match[2].trim();
+    const singleLinePatient = rawPatient.split('।')[0].split('.')[0].trim();
+    return {
+      patientText: isOffline ? copy.offlineShort : (singleLinePatient || copy.patientErrorFallback),
+      nurseText
+    };
+  }
+  const hasLatinOnly = /^[A-Za-z0-9\s.,:;!?\-—()/'"]+$/.test(message.trim());
+  if (hasLatinOnly) {
+    return {
+      patientText: isOffline ? copy.offlineShort : copy.patientErrorFallback,
+      nurseText: message.trim()
+    };
+  }
+  return {
+    patientText: isOffline ? copy.offlineShort : message.trim(),
+    nurseText: isOffline ? 'Offline — live SpeechRecognition unavailable, please type below.' : ''
+  };
+}
 
 function localizeDurationValue(val, lang) {
   if (!val || val === 'Not specified') return PATIENT_COPY[lang]?.notTold || '';
@@ -391,6 +425,20 @@ export function PatientVoiceScreen({
 
   const activeQuestionIdx = Math.max(0, QUESTION_IDS.indexOf(currentQuestion?.id));
   const locText = localizeLocationValue(summary?.bodyLocation, language);
+  const { patientText: patientErrorLine, nurseText: nurseErrorLine } = splitBilingualError(
+    errorMessage,
+    copy,
+    isOffline && !isSample
+  );
+  const showTypingControls = consentGiven && !isSample && status !== 'confirming' && status !== 'done'
+    && (nurseAssistMode || status === 'error' || nurseUnlocked);
+  const showNurseStrip = nurseUnlocked
+    || showTypingControls
+    || (isSample && status === 'done')
+    || (!isSample && consentGiven && status !== 'confirming' && status !== 'done')
+    || (!consentGiven && !isSample && isOffline)
+    || status === 'unsupported';
+
   const confirmRows = [
     {
       kind: 'duration',
@@ -457,15 +505,43 @@ export function PatientVoiceScreen({
             {copy.urgentSub}
           </p>
 
-          <div style={{ display: 'flex', justifyContent: 'center', gap: '0.85rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '2rem' }}>
             <ReplaySpeakerKey
               ariaLabel={copy.replayLabel}
               onClick={() => replaySynth.speak(copy.urgentHuge, language)}
             />
-            <Button variant="secondary" size="xl" onClick={onBackToNurse}>
+          </div>
+
+          <aside
+            aria-label="Nurse strip"
+            className="av-nurse-strip"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+              flexWrap: 'wrap',
+              borderColor: '#FFFFFF',
+              boxShadow: '4px 4px 0 #000000'
+            }}
+          >
+            <span
+              style={{
+                backgroundColor: COLORS.primary,
+                color: COLORS.ink,
+                padding: '0.25rem 0.6rem',
+                borderRadius: '6px',
+                fontSize: '0.78rem',
+                fontWeight: '800',
+                letterSpacing: '0.06em'
+              }}
+            >
+              NURSE
+            </span>
+            <Button variant="secondary" size="lg" onClick={onBackToNurse}>
               Nurse Station
             </Button>
-          </div>
+          </aside>
         </div>
       </div>
     );
@@ -496,111 +572,92 @@ export function PatientVoiceScreen({
         }}
       >
         {/* Top Row: Square Token Slip tag + Sample tag + 2s Lock Key */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.9rem', gap: '0.5rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <span
-                style={{
-                  backgroundColor: COLORS.bgCard,
-                  color: COLORS.ink,
-                  border: `3px solid ${COLORS.ink}`,
-                  boxShadow: '4px 4px 0 #13221C',
-                  padding: '0.4rem 0.85rem',
-                  borderRadius: RADIUS,
-                  fontSize: '0.95rem',
-                  fontWeight: '800'
-                }}
-              >
-                #{assignedToken}
-              </span>
-              {isSample && (
-                <span
-                  aria-label="Sample data mode"
-                  style={{
-                    backgroundColor: COLORS.primary,
-                    color: COLORS.ink,
-                    border: `3px solid ${COLORS.ink}`,
-                    boxShadow: '4px 4px 0 #13221C',
-                    padding: '0.35rem 0.7rem',
-                    borderRadius: RADIUS,
-                    fontSize: '0.8rem',
-                    fontWeight: '800'
-                  }}
-                >
-                  SAMPLE DATA
-                </span>
-              )}
-            </div>
-
-            <button
-              type="button"
-              aria-label="Hold 2 seconds for nurse controls"
-              aria-expanded={nurseUnlocked}
-              className="av-lock-btn"
-              onPointerDown={handleLockPointerDown}
-              onPointerUp={handleLockPointerCancel}
-              onPointerLeave={handleLockPointerCancel}
-              onPointerCancel={handleLockPointerCancel}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setNurseUnlocked(prev => !prev);
-                }
-              }}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span
               style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: RADIUS,
+                backgroundColor: COLORS.bgCard,
+                color: COLORS.ink,
                 border: `3px solid ${COLORS.ink}`,
                 boxShadow: '4px 4px 0 #13221C',
-                backgroundColor: nurseUnlocked ? COLORS.primary : COLORS.bgCard,
-                color: COLORS.ink,
-                display: 'inline-flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-                fontSize: '0.68rem',
+                padding: '0.4rem 0.85rem',
+                borderRadius: RADIUS,
+                fontSize: '0.95rem',
                 fontWeight: '800'
               }}
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                {nurseUnlocked
-                  ? <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                  : <><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></>}
-              </svg>
-              <span>{holdingLock ? '...' : nurseUnlocked ? 'OPEN' : '2s'}</span>
-            </button>
+              #{assignedToken}
+            </span>
+            {isSample && (
+              <span
+                aria-label="Sample data mode"
+                style={{
+                  backgroundColor: COLORS.primary,
+                  color: COLORS.ink,
+                  border: `3px solid ${COLORS.ink}`,
+                  boxShadow: '4px 4px 0 #13221C',
+                  padding: '0.35rem 0.7rem',
+                  borderRadius: RADIUS,
+                  fontSize: '0.8rem',
+                  fontWeight: '800'
+                }}
+              >
+                SAMPLE DATA
+              </span>
+            )}
           </div>
 
-          {nurseUnlocked && (
-            <div
-              style={{
-                marginBottom: '1rem',
-                padding: '0.85rem',
-                backgroundColor: COLORS.bgCard,
-                borderRadius: RADIUS,
-                border: `3px solid ${COLORS.ink}`,
-                boxShadow: '4px 4px 0 #13221C',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.65rem'
-              }}
-            >
-              <strong style={{ fontSize: '0.9rem', color: COLORS.ink }}>Nurse Controls (Unlocked)</strong>
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <Button variant="secondary" size="lg" onClick={onBackToNurse}>
-                  Back to Nurse Dashboard
-                </Button>
-                {status === 'done' && (
-                  <Button variant="primary" size="lg" onClick={handleFinalSave}>
-                    View on Doctor Screen
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
+          <button
+            type="button"
+            aria-label="Hold 2 seconds for nurse controls"
+            aria-expanded={nurseUnlocked}
+            className="av-lock-btn"
+            onPointerDown={handleLockPointerDown}
+            onPointerUp={handleLockPointerCancel}
+            onPointerLeave={handleLockPointerCancel}
+            onPointerCancel={handleLockPointerCancel}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setNurseUnlocked(prev => !prev);
+              }
+            }}
+            style={{
+              width: '56px',
+              height: '56px',
+              borderRadius: RADIUS,
+              border: `3px solid ${COLORS.ink}`,
+              boxShadow: '4px 4px 0 #13221C',
+              backgroundColor: nurseUnlocked ? COLORS.primary : COLORS.bgCard,
+              color: COLORS.ink,
+              display: 'inline-flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              fontSize: '0.68rem',
+              fontWeight: '800'
+            }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {nurseUnlocked
+                ? <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                : <><rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></>}
+            </svg>
+            <span>{holdingLock ? '...' : nurseUnlocked ? '✓' : '2s'}</span>
+          </button>
+        </div>
 
+        {/* Main Patient Stage (patient language ONLY; Consent vertically centered on tall screens) */}
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: !consentGiven ? 'center' : 'flex-start',
+            width: '100%'
+          }}
+        >
           {/* 1. Patient Consent View (pure native script on clean white slip) */}
           {!consentGiven && (
             <div
@@ -616,7 +673,7 @@ export function PatientVoiceScreen({
                 <StatusBanner status="offline" message={copy.consentSampleNotice} />
               )}
               {!isSample && isOffline && (
-                <StatusBanner status="offline" isOffline={true} message={copy.consentOfflineNotice} />
+                <StatusBanner status="offline" message={copy.consentOfflineNotice} />
               )}
 
               <h1 style={{ fontSize: '2.1rem', fontWeight: '800', color: COLORS.ink, margin: '0 0 1rem 0', lineHeight: 1.2 }}>
@@ -707,7 +764,7 @@ export function PatientVoiceScreen({
             </div>
           )}
 
-          {/* 3. Thank-You View */}
+          {/* 3. Thank-You View (pure patient language) */}
           {consentGiven && status === 'done' && (
             <div
               style={{
@@ -739,156 +796,220 @@ export function PatientVoiceScreen({
                   #{assignedToken}
                 </div>
               </div>
-              <p style={{ fontSize: '1.25rem', fontWeight: '600', color: COLORS.ink, lineHeight: 1.5, margin: '0 0 1.25rem 0' }}>
+              <p style={{ fontSize: '1.25rem', fontWeight: '600', color: COLORS.ink, lineHeight: 1.5, margin: 0 }}>
                 {copy.thankGoDoctor}
               </p>
-              {isSample && (
-                <Button variant="primary" size="xl" fullWidth={true} onClick={handleFinalSave}>
-                  View on Doctor Screen
-                </Button>
-              )}
             </div>
           )}
 
-          {/* 4. Active Listening / Follow-up View */}
+          {/* 4. Active Listening / Follow-up View (pure patient language; question first) */}
           {consentGiven && status !== 'confirming' && status !== 'done' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
-              {errorMessage && (
-                <StatusBanner status={status} message={errorMessage} isOffline={isOffline && !isSample} />
-              )}
-
-              {status === 'unsupported' && (
-                <Button variant="warning" size="lg" fullWidth={true} onClick={() => start('hindiFever')}>
-                  Try a sample patient
-                </Button>
-              )}
-
-              {/* Question in Giant Native Script + Square Replay Speaker Key */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              {/* Question first: 40-48px, weight 800, with Replay Speaker Key */}
               <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '0.85rem' }}>
-                <div style={{ flex: 1 }}>
-                  {(!hasVoice || textFallback) && (
-                    <span style={{ display: 'block', fontSize: '0.85rem', fontWeight: '700', color: COLORS.ink, marginBottom: '0.25rem' }}>
-                      {copy.textOnlyHint}
-                    </span>
-                  )}
-                  <h2 style={{ fontSize: 'clamp(1.65rem, 6vw, 2.2rem)', color: COLORS.ink, lineHeight: 1.35, margin: 0, fontWeight: '800' }}>
-                    {textFallback || currentQuestion?.text}
-                  </h2>
-                </div>
+                <h2
+                  style={{
+                    flex: 1,
+                    fontSize: 'clamp(40px, 3.6vw, 48px)',
+                    color: COLORS.ink,
+                    lineHeight: 1.18,
+                    margin: 0,
+                    fontWeight: '800',
+                    overflowWrap: 'break-word'
+                  }}
+                >
+                  {textFallback || currentQuestion?.text}
+                </h2>
                 <ReplaySpeakerKey
                   ariaLabel={copy.replayLabel}
                   onClick={() => replaySynth.speak(textFallback || currentQuestion?.text, language)}
                 />
               </div>
 
-              {/* Centre: Hero 3D Mic on Token Slip (>= 45vh on phones) */}
+              {/* Centre: Hero 3D Mic on Token Slip */}
               <MicOrb3D
                 status={status}
                 language={language}
-                hero={true}
+                heightStyle="clamp(200px, 30vh, 260px)"
                 showLiteToggle={false}
                 liteMode={liteMode}
                 onToggleLiteMode={onToggleLiteMode}
                 onClick={handleMicToggle}
               />
 
-              {/* Live Transcript Slip below orb */}
+              {/* Live Transcript Slip below orb (patient-language placeholder when empty) */}
               <div
                 aria-label="Live patient transcript"
                 style={{
                   backgroundColor: COLORS.bgCard,
                   padding: '0.85rem 1rem',
                   borderRadius: RADIUS,
-                  minHeight: '64px',
+                  minHeight: '60px',
                   border: `3px solid ${COLORS.ink}`,
-                  boxShadow: '4px 4px 0 #13221C'
+                  boxShadow: '4px 4px 0 #13221C',
+                  display: 'flex',
+                  alignItems: 'center'
                 }}
               >
-                <span style={{ fontSize: '1.15rem', color: interimTranscript ? COLORS.teal : COLORS.ink, fontWeight: '600', display: 'block' }}>
-                  {interimTranscript || (status === 'listening' ? copy.listeningWait : (lastHeard ? `${copy.heardPrefix} ${lastHeard}` : '...'))}
+                <span
+                  style={{
+                    fontSize: '1.15rem',
+                    color: interimTranscript
+                      ? COLORS.teal
+                      : (status === 'listening' || lastHeard)
+                      ? COLORS.ink
+                      : COLORS.textSecondary,
+                    fontWeight: '600',
+                    display: 'block'
+                  }}
+                >
+                  {interimTranscript || (status === 'listening' ? copy.listeningWait : (lastHeard ? `${copy.heardPrefix} ${lastHeard}` : copy.transcriptPlaceholder))}
                 </span>
               </div>
 
-              {/* Nurse Typing Fallback Slip */}
-              {!isSample && (nurseAssistMode || status === 'error' || nurseUnlocked) && (
-                <div
-                  style={{
-                    padding: '0.9rem',
-                    backgroundColor: COLORS.warningBg,
-                    borderRadius: RADIUS,
-                    border: `3px solid ${COLORS.ink}`,
-                    boxShadow: '4px 4px 0 #13221C'
-                  }}
-                >
-                  <label htmlFor="nurse-assist-input" style={{ display: 'block', marginBottom: '0.45rem', fontWeight: '800', fontSize: '0.9rem', color: COLORS.ink }}>
-                    Nurse Typing Fallback:
-                  </label>
-                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <input
-                      id="nurse-assist-input"
-                      type="text"
-                      value={typedInput}
-                      onChange={(e) => setTypedInput(e.target.value)}
-                      placeholder="Type or correct response..."
-                      style={{ flex: 1, minWidth: '180px', minHeight: '56px', padding: '0.75rem', borderRadius: RADIUS, border: `3px solid ${COLORS.ink}`, fontSize: '1rem' }}
-                    />
-                    <Button
-                      variant="primary"
-                      size="lg"
-                      onClick={() => {
-                        if (typedInput.trim()) {
-                          submitTyped(typedInput.trim());
-                          setTypedInput('');
-                        }
-                      }}
-                    >
-                      Submit
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="lg"
-                      onClick={() => {
-                        if (typedInput.trim()) {
-                          correctTranscript(typedInput.trim());
-                          setTypedInput('');
-                        }
-                      }}
-                    >
-                      Correct
-                    </Button>
-                  </div>
-                </div>
+              {/* Single-line patient-language offline/error banner (no English / no OFFLINE pill) */}
+              {patientErrorLine && (
+                <StatusBanner status={status} message={patientErrorLine} />
               )}
+            </div>
+          )}
+
+          {/* Bottom: Tactile Keycap Progress Dots (NO numbers) */}
+          {consentGiven && status !== 'confirming' && status !== 'done' && (
+            <div
+              role="progressbar"
+              aria-label="Intake progress"
+              aria-valuenow={activeQuestionIdx + 1}
+              aria-valuemin={1}
+              aria-valuemax={QUESTION_IDS.length}
+              style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem', paddingTop: '0.85rem' }}
+            >
+              {QUESTION_IDS.map((qId, idx) => {
+                const filled = idx <= activeQuestionIdx;
+                return (
+                  <span
+                    key={qId}
+                    style={{
+                      width: idx === activeQuestionIdx ? '26px' : '14px',
+                      height: '14px',
+                      borderRadius: '4px',
+                      border: `2px solid ${COLORS.ink}`,
+                      backgroundColor: idx === activeQuestionIdx ? COLORS.primary : filled ? COLORS.teal : COLORS.bgCard
+                    }}
+                  />
+                );
+              })}
             </div>
           )}
         </div>
 
-        {/* Bottom: Tactile Keycap Progress Dots (NO numbers) */}
-        {consentGiven && status !== 'confirming' && status !== 'done' && (
-          <div
-            role="progressbar"
-            aria-label="Intake progress"
-            aria-valuenow={activeQuestionIdx + 1}
-            aria-valuemin={1}
-            aria-valuemax={QUESTION_IDS.length}
-            style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem', paddingTop: '0.5rem' }}
+        {/* Dedicated Ink-Coloured NURSE Strip at Bottom of Stage (ALL English nurse UI & controls) */}
+        {showNurseStrip && (
+          <aside
+            aria-label="Nurse strip"
+            className="av-nurse-strip"
+            style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}
           >
-            {QUESTION_IDS.map((qId, idx) => {
-              const filled = idx <= activeQuestionIdx;
-              return (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.6rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flex: 1, minWidth: '180px' }}>
                 <span
-                  key={qId}
                   style={{
-                    width: idx === activeQuestionIdx ? '26px' : '14px',
-                    height: '14px',
-                    borderRadius: '4px',
-                    border: `2px solid ${COLORS.ink}`,
-                    backgroundColor: idx === activeQuestionIdx ? COLORS.primary : filled ? COLORS.teal : COLORS.bgCard
+                    backgroundColor: COLORS.primary,
+                    color: COLORS.ink,
+                    padding: '0.22rem 0.6rem',
+                    borderRadius: '6px',
+                    fontSize: '0.78rem',
+                    fontWeight: '800',
+                    letterSpacing: '0.06em',
+                    flexShrink: 0
                   }}
-                />
-              );
-            })}
-          </div>
+                >
+                  NURSE
+                </span>
+                <span style={{ fontSize: '0.9rem', fontWeight: '600', color: '#FFFFFF', lineHeight: 1.35 }}>
+                  {nurseErrorLine || (
+                    !consentGiven && isOffline
+                      ? 'Offline — live voice unavailable. Nurse typing opens after consent.'
+                      : 'Tap to speak · Hold lock key 2s for nurse menu'
+                  )}
+                </span>
+              </div>
+
+              {(nurseUnlocked || (isSample && status === 'done')) && (
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  {nurseUnlocked && (
+                    <Button variant="secondary" size="lg" onClick={onBackToNurse}>
+                      Back to Nurse Dashboard
+                    </Button>
+                  )}
+                  {(isSample || nurseUnlocked) && status === 'done' && (
+                    <Button variant="primary" size="lg" onClick={handleFinalSave}>
+                      View on Doctor Screen
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {status === 'unsupported' && (
+              <Button variant="primary" size="lg" fullWidth={true} onClick={() => start('hindiFever')}>
+                Try a sample patient
+              </Button>
+            )}
+
+            {showTypingControls && (
+              <div>
+                <label htmlFor="nurse-assist-input" style={{ display: 'block', marginBottom: '0.4rem', fontWeight: '700', fontSize: '0.88rem', color: COLORS.primary }}>
+                  Nurse typing fallback:
+                </label>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <input
+                    id="nurse-assist-input"
+                    type="text"
+                    value={typedInput}
+                    onChange={(e) => setTypedInput(e.target.value)}
+                    placeholder="Type or correct response..."
+                    style={{
+                      flex: 1,
+                      minWidth: '180px',
+                      minHeight: '56px',
+                      padding: '0.75rem',
+                      borderRadius: RADIUS,
+                      border: '3px solid #FFFFFF',
+                      backgroundColor: '#FFFFFF',
+                      color: COLORS.ink,
+                      fontSize: '1rem',
+                      fontWeight: '600'
+                    }}
+                  />
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    onClick={() => {
+                      if (typedInput.trim()) {
+                        submitTyped(typedInput.trim());
+                        setTypedInput('');
+                      }
+                    }}
+                  >
+                    Submit
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    onClick={() => {
+                      if (typedInput.trim()) {
+                        correctTranscript(typedInput.trim());
+                        setTypedInput('');
+                      }
+                    }}
+                  >
+                    Correct
+                  </Button>
+                </div>
+              </div>
+            )}
+          </aside>
         )}
       </div>
 
