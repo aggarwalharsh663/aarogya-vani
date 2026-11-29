@@ -75,7 +75,9 @@ export function createSpeechSynthesisController({
     }
 
     try {
-      synth.cancel();
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+      }
       const utterance = new UtteranceCtor(text);
       activeUtterance = utterance;
       utterance.lang = cfg.speechLocale || (language === 'ta' ? 'ta-IN' : 'hi-IN');

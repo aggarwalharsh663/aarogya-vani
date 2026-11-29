@@ -37,6 +37,7 @@ export function useVoiceSession(language = 'hi') {
   const statusRef = useRef('idle');
   const offlineEngineRef = useRef(null);
   const isOfflineRef = useRef(isOffline);
+  const speechNetworkFailedRef = useRef(false);
 
   const updateOffline = useCallback((val) => {
     isOfflineRef.current = val;
@@ -212,12 +213,20 @@ export function useVoiceSession(language = 'hi') {
         return;
       }
       if (errCode === 'network') {
+        speechNetworkFailedRef.current = true;
         updateOffline(true);
         if (!offlineEngineRef.current) {
           offlineEngineRef.current = new OfflineSpeechEngine(language === 'ta' ? 'tamilEmergency' : 'hindiFever');
         }
+        setNurseAssistMode(true);
         setErrorMessage(cfg.offlineNotice);
-        updateStatus('error');
+        listenNext();
+        return;
+      }
+      if (errCode === 'no-speech' && count < 2) {
+        setErrorMessage(cfg.repromptSilence);
+        updateStatus('speaking');
+        synthesis.speak(cfg.repromptSilence, language, () => listenNext());
         return;
       }
       if (count >= 2) {
@@ -295,7 +304,7 @@ export function useVoiceSession(language = 'hi') {
     if (sampleFlowKey) {
       updateOffline(true);
       offlineEngineRef.current = new OfflineSpeechEngine(sampleFlowKey);
-    } else if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    } else if (speechNetworkFailedRef.current || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       updateOffline(true);
       if (!offlineEngineRef.current) {
         offlineEngineRef.current = new OfflineSpeechEngine(language === 'ta' ? 'tamilEmergency' : 'hindiFever');
