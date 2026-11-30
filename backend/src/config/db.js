@@ -10,16 +10,28 @@ const inMemoryStore = {
   tokenCounters: { A: 101, S: 100 }
 };
 
-const pool = new Pool({
-  host: process.env.DB_HOST || 'localhost',
-  port: parseInt(process.env.DB_PORT || '5432', 10),
-  database: process.env.DB_NAME || 'aarogya_vani',
-  user: process.env.DB_USER || 'aarogya_user',
-  password: process.env.DB_PASSWORD || 'aarogya_password',
-  max: 20,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 500,
-});
+const useDatabaseUrl = Boolean(process.env.DATABASE_URL);
+const poolConfig = useDatabaseUrl
+  ? {
+      connectionString: process.env.DATABASE_URL,
+      ssl: process.env.DB_SSL === 'false' ? false : { rejectUnauthorized: false },
+      max: 20,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 5000,
+    }
+  : {
+      host: process.env.DB_HOST || 'localhost',
+      port: parseInt(process.env.DB_PORT || '5432', 10),
+      database: process.env.DB_NAME || 'aarogya_vani',
+      user: process.env.DB_USER || 'aarogya_user',
+      password: process.env.DB_PASSWORD || 'aarogya_password',
+      ...(process.env.DB_SSL === 'true' ? { ssl: { rejectUnauthorized: false } } : {}),
+      max: 20,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 500,
+    };
+
+const pool = new Pool(poolConfig);
 
 pool.on('error', (err) => {
   console.error('[DB] PostgreSQL pool client error:', err.message);

@@ -56,7 +56,7 @@ app.use((req, res, next) => {
 });
 
 // Strict CORS: Only allow configured origin (defaults to local port 3000)
-const allowedOrigin = process.env.CORS_ORIGIN || 'http://localhost:3000';
+const allowedOrigin = (process.env.CORS_ORIGIN || 'http://localhost:3000').trim().replace(/\/+$/, '');
 app.use(
   cors({
     origin: (origin, callback) => {

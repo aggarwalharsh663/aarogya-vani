@@ -37,6 +37,12 @@ Documented demo accounts available out-of-the-box:
 
 > **One-Click Demo**: Tapping **"Try the demo"** on `http://localhost:3000` automatically starts a session as the seeded nurse.
 
+### Optional Live Link (Vercel + Render)
+- See [`docs/live-link.md`](docs/live-link.md) for split deployment instructions (Frontend on Vercel, Backend + PostgreSQL on Render).
+- **Demo data only**: The live link runs with `DEMO_MODE=true` and seeded demo records only—do not enter real patient data.
+- **Cold start**: Render's free backend sleeps after inactivity, so the first load can take ~1 minute.
+- **Voice input**: Live microphone intake requires **HTTPS** and **Google Chrome**.
+
 ---
 
 ## 3. Team Ownership & Repository Structure

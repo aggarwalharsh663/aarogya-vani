@@ -20,6 +20,13 @@ export function getAuthSession() {
   return { token: authToken, user: currentUser, isDemoMode: demoModeActive };
 }
 
+export function resolveApiUrl(path, baseUrl = (typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env.VITE_API_BASE_URL : '')) {
+  const cleanBase = String(baseUrl || '').trim().replace(/\/+$/, '');
+  if (!cleanBase) return path;
+  const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  return `${cleanBase}${cleanPath}`;
+}
+
 async function apiFetch(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (!(options.body instanceof FormData) && !headers['Content-Type']) {
@@ -29,7 +36,7 @@ async function apiFetch(path, options = {}) {
     headers.Authorization = `Bearer ${authToken}`;
   }
 
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(resolveApiUrl(path), { ...options, headers });
   let data = null;
   try {
     data = await res.json();

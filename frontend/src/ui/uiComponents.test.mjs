@@ -18,7 +18,7 @@ import { DoctorScreen } from '../screens/DoctorScreen.jsx';
 import { LoginScreen } from '../screens/LoginScreen.jsx';
 import { UnsupportedBrowserScreen } from '../screens/UnsupportedBrowserScreen.jsx';
 import { OfflineSpeechEngine } from '../voice/offlineEngine.js';
-import { setAuthSession, getAuthSession } from '../screens/apiClient.js';
+import { setAuthSession, getAuthSession, resolveApiUrl } from '../screens/apiClient.js';
 
 let total = 0;
 let passed = 0;
@@ -704,6 +704,32 @@ await (async () => {
   if (localPassed) {
     passed += 1;
     console.log(`  ✓ PASS [${total}]: UI-25: Drain lock, consent gate, and active summary isolation`);
+  }
+})();
+
+await (async () => {
+  let localPassed = false;
+  total += 1;
+  try {
+    // UI-26: resolveApiUrl keeps relative URLs when VITE_API_BASE_URL is empty/unset and prefixes when set
+    assert.equal(resolveApiUrl('/api/health', ''), '/api/health');
+    assert.equal(resolveApiUrl('/api/health', undefined), '/api/health');
+    assert.equal(resolveApiUrl('/api/health', '   '), '/api/health');
+    assert.equal(
+      resolveApiUrl('/api/health', 'https://aarogya-backend.onrender.com'),
+      'https://aarogya-backend.onrender.com/api/health'
+    );
+    assert.equal(
+      resolveApiUrl('/api/sessions/123/turn', 'https://aarogya-backend.onrender.com/'),
+      'https://aarogya-backend.onrender.com/api/sessions/123/turn'
+    );
+    localPassed = true;
+  } catch (err) {
+    console.log(`  ✗ FAIL [${total}]: UI-26: resolveApiUrl handles empty/unset and prefixed VITE_API_BASE_URL\n    -> ${err.message}`);
+  }
+  if (localPassed) {
+    passed += 1;
+    console.log(`  ✓ PASS [${total}]: UI-26: resolveApiUrl handles empty/unset and prefixed VITE_API_BASE_URL`);
   }
 })();
 

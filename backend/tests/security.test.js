@@ -5,8 +5,9 @@ const bcrypt = require('bcryptjs');
 const fs = require('fs');
 const path = require('path');
 
-// Ensure DEMO_MODE and JWT_SECRET are configured for test environment
+// Ensure DEMO_MODE, CORS_ORIGIN, and JWT_SECRET are configured for test environment
 process.env.DEMO_MODE = 'true';
+process.env.CORS_ORIGIN = process.env.CORS_ORIGIN || 'https://aarogya-vani.vercel.app';
 const TEST_JWT_SECRET = 'aarogya-vani-security-test-secret-hs256-key-32b';
 process.env.JWT_SECRET = TEST_JWT_SECRET;
 
@@ -859,6 +860,38 @@ async function runSecurityTestSuite() {
       docSFalse.body.summary?.isSample === false,
     'SEC-45: voiceCoreAdapter fallback buildSummary includes isSample (true/false) and flag survives to doctor endpoint',
     `(got fbTrue=${fbTrue.structuredSummary.isSample}, fbFalse=${fbFalse.structuredSummary.isSample})`
+  );
+
+  // ---------------------------------------------------------------------------
+  // 27. Cross-Origin Vercel Preflight & Authenticated Request + Disallowed Origin
+  // ---------------------------------------------------------------------------
+  const vercelOrigin = process.env.CORS_ORIGIN;
+  const preflightRes = await request(app)
+    .options('/api/doctor/summaries')
+    .set('Origin', vercelOrigin)
+    .set('Access-Control-Request-Method', 'GET')
+    .set('Access-Control-Request-Headers', 'Authorization, Content-Type');
+
+  const corsAuthRes = await request(app)
+    .get('/api/doctor/summaries')
+    .set('Origin', vercelOrigin)
+    .set('Authorization', `Bearer ${doctorToken}`);
+
+  const disallowedCorsRes = await request(app)
+    .get('/api/health')
+    .set('Origin', 'https://disallowed.example.com');
+
+  const allowHeaders = String(preflightRes.headers['access-control-allow-headers'] || '').toLowerCase();
+  reportTest(
+    (preflightRes.status === 204 || preflightRes.status === 200) &&
+      preflightRes.headers['access-control-allow-origin'] === vercelOrigin &&
+      preflightRes.headers['access-control-allow-credentials'] === 'true' &&
+      allowHeaders.includes('authorization') &&
+      corsAuthRes.status === 200 &&
+      corsAuthRes.headers['access-control-allow-origin'] === vercelOrigin &&
+      !disallowedCorsRes.headers['access-control-allow-origin'],
+    'SEC-46: Cross-origin Vercel preflight + Authorization request returns CORS headers; disallowed origin gets none',
+    `(preflight=${preflightRes.status}, allowOrigin=${corsAuthRes.headers['access-control-allow-origin']}, disallowed=${disallowedCorsRes.headers['access-control-allow-origin']})`
   );
 
   originalConsoleLog('\n===============================================================');
