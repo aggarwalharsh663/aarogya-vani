@@ -12,7 +12,7 @@ import {
   TYPE_SCALE
 } from './index.js';
 import { LandingScreen, createLandingLaunchGuard } from '../screens/LandingScreen.jsx';
-import { NurseScreen, applySessionDeletion, getNextSelectableSession } from '../screens/NurseScreen.jsx';
+import { NurseScreen, applySessionDeletion, getNextSelectableSession, resolveDisplayedSession } from '../screens/NurseScreen.jsx';
 import { PatientVoiceScreen, createTurnSyncManager } from '../screens/PatientVoiceScreen.jsx';
 import { DoctorScreen } from '../screens/DoctorScreen.jsx';
 import { LoginScreen } from '../screens/LoginScreen.jsx';
@@ -597,6 +597,50 @@ await (async () => {
   if (localPassed) {
     passed += 1;
     console.log(`  ✓ PASS [${total}]: UI-23: NurseScreen delete clears active transcript/translations and skips deleted ids`);
+  }
+})();
+
+await (async () => {
+  let localPassed = false;
+  total += 1;
+  try {
+    // UI-24: resolveDisplayedSession uses displayed transcript's intakeLanguage over unrelated draft, and disables Translate if unresolved
+    assert.equal(typeof resolveDisplayedSession, 'function', 'resolveDisplayedSession must be exported from NurseScreen');
+
+    // Case 1: New draft in Tamil while Hindi transcript (summaries[0]) is displayed -> sourceLanguage must be 'hi'
+    const resolved = resolveDisplayedSession({
+      localSession: { language: 'ta' }, // new draft without sessionId
+      visibleSummaries: [{ sessionId: 'ses-hi', tokenNumber: 'A-101', intakeLanguage: 'hi', turns: [{ turnIndex: 1, questionId: 'chiefComplaint', originalTranscript: 'बुखार है' }] }],
+      activeSessionId: 'ses-hi',
+      selectionCleared: false
+    });
+    assert.equal(resolved.sessionId, 'ses-hi');
+    assert.equal(resolved.sourceLanguage, 'hi', 'Must use displayed transcript intakeLanguage (hi), not draft language (ta)');
+
+    // Case 2: Unresolved language -> sourceLanguage is null and Translate button is disabled with message in rendered DOM
+    const unresolved = resolveDisplayedSession({
+      localSession: null,
+      visibleSummaries: [{ sessionId: 'ses-unk', tokenNumber: 'A-102', turns: [{ turnIndex: 1, questionId: 'chiefComplaint', originalTranscript: 'text' }] }],
+      activeSessionId: 'ses-unk',
+      selectionCleared: false
+    });
+    assert.equal(unresolved.sourceLanguage, null, 'Unresolved language must be null, never guessed');
+
+    const html = renderToStaticMarkup(
+      React.createElement(NurseScreen, {
+        summaries: [{ sessionId: 'ses-unk', tokenNumber: 'A-102', turns: [{ turnIndex: 1, questionId: 'chiefComplaint', originalTranscript: 'text' }] }]
+      })
+    );
+    assert.ok(/<button[^>]*disabled[^>]*>Translate<\/button>/i.test(html), 'Translate button must be disabled when source language is unresolved');
+    assert.ok(html.includes('Source language unknown'), 'Must show short message when source language is unresolved');
+
+    localPassed = true;
+  } catch (err) {
+    console.log(`  ✗ FAIL [${total}]: UI-24: NurseScreen resolves displayed source language and disables translate when unresolved\n    -> ${err.message}`);
+  }
+  if (localPassed) {
+    passed += 1;
+    console.log(`  ✓ PASS [${total}]: UI-24: NurseScreen resolves displayed source language and disables translate when unresolved`);
   }
 })();
 

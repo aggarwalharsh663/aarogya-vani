@@ -40,6 +40,43 @@ export function getNextSelectableSession(summaries = [], deletedIds = new Set())
   return summaries.find((s) => s?.sessionId && !deletedIds.has(s.sessionId)) || null;
 }
 
+export function resolveDisplayedSession({
+  localSession = null,
+  visibleSummaries = [],
+  activeSessionId = null,
+  selectionCleared = false
+} = {}) {
+  if (selectionCleared) {
+    return { sessionId: null, summary: null, sourceLanguage: null };
+  }
+  const summary = (activeSessionId && visibleSummaries.find((s) => s?.sessionId === activeSessionId))
+    || visibleSummaries[0]
+    || null;
+
+  if (localSession?.sessionId && localSession.sessionId === activeSessionId) {
+    return {
+      sessionId: localSession.sessionId,
+      summary,
+      sourceLanguage: localSession.language || localSession.intakeLanguage || summary?.intakeLanguage || summary?.language || null
+    };
+  }
+  if (summary) {
+    return {
+      sessionId: summary.sessionId || activeSessionId || null,
+      summary,
+      sourceLanguage: summary.intakeLanguage || summary.language || null
+    };
+  }
+  if (localSession) {
+    return {
+      sessionId: localSession.sessionId || null,
+      summary: null,
+      sourceLanguage: localSession.language || localSession.intakeLanguage || null
+    };
+  }
+  return { sessionId: null, summary: null, sourceLanguage: null };
+}
+
 export function applySessionDeletion(state, deletedSessionId) {
   const nextDeleted = new Set(state.deletedIds || []);
   if (deletedSessionId) nextDeleted.add(deletedSessionId);
@@ -105,6 +142,12 @@ export function NurseScreen({
   const activeSessionId = selectionCleared
     ? null
     : (validLocalSession?.sessionId || visibleSummaries[0]?.sessionId || null);
+  const displayedSession = resolveDisplayedSession({
+    localSession: validLocalSession,
+    visibleSummaries,
+    activeSessionId,
+    selectionCleared
+  });
 
   useEffect(() => {
     let mounted = true;
@@ -124,11 +167,15 @@ export function NurseScreen({
   }, [activeSessionId, token]);
 
   const handleTranslateTurn = async (turn) => {
-    const key = `${activeSessionId || 'local'}-${turn.turnIndex}-${viewLang}`;
+    const key = `${displayedSession.sessionId || 'local'}-${turn.turnIndex}-${viewLang}`;
+    if (!displayedSession.sourceLanguage) {
+      setTranslations(prev => ({ ...prev, [key]: { error: 'Source language unknown' } }));
+      return;
+    }
     try {
       const res = await translateTranscript(
         turn.originalTranscript,
-        localSession?.language || summaries[0]?.intakeLanguage || 'hi',
+        displayedSession.sourceLanguage,
         viewLang
       );
       setTranslations(prev => ({
@@ -500,7 +547,7 @@ export function NurseScreen({
 
         {/* Full Conversation & Structured Summary for Nurse's Own Session */}
         {!selectionCleared && (transcriptTurns.length > 0 || visibleSummaries.length > 0) && (() => {
-          const activeSummary = visibleSummaries.find((s) => s?.sessionId === activeSessionId) || visibleSummaries[0] || null;
+          const activeSummary = displayedSession.summary;
           const displayTurns = transcriptTurns.length > 0 ? transcriptTurns : (activeSummary?.turns || []);
           const rendered = activeSummary ? renderSummary(activeSummary, viewLang) : null;
           return (
@@ -553,9 +600,19 @@ export function NurseScreen({
                             </div>
                           )}
                           <div style={{ marginTop: '0.4rem', display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                            <Button variant="secondary" size="lg" onClick={() => handleTranslateTurn(t)}>
+                            <Button
+                              variant="secondary"
+                              size="lg"
+                              disabled={!displayedSession.sourceLanguage}
+                              onClick={() => handleTranslateTurn(t)}
+                            >
                               Translate
                             </Button>
+                            {!displayedSession.sourceLanguage && (
+                              <span style={{ fontSize: '0.85rem', fontWeight: '700', color: COLORS.textSecondary }}>
+                                Source language unknown
+                              </span>
+                            )}
                             {tr?.error && <span style={{ fontSize: '0.85rem', fontWeight: '700', color: COLORS.textSecondary }}>{tr.error}</span>}
                             {tr?.text && <span style={{ fontSize: '0.88rem', fontWeight: '700', color: COLORS.ink }}>{tr.text} <em>({tr.label})</em></span>}
                           </div>
