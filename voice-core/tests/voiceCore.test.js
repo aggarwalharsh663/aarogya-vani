@@ -473,6 +473,32 @@ test('VC-40: medicinesTaken/existingIllnesses unknown labels show "not specified
   assert.equal(builtTa.patientReadback.includes('மருந்து இல்லை'), false, `Tamil readback must not claim no medicines when never asked: ${builtTa.patientReadback}`);
 });
 
+test('VC-41: renderSlotValue parses numeric legacy severity (n/10) into localized qualitative label + number, and returns original for out-of-range/malformed', () => {
+  // Valid 1-10 values (with and without legacy label)
+  assert.strictEqual(renderSlotValue('severity', '2/10', 'en'), '2/10 (Mild (Little))');
+  assert.strictEqual(renderSlotValue('severity', '2/10', 'hi'), '2/10 (थोड़ा)');
+  assert.strictEqual(renderSlotValue('severity', '2/10', 'ta'), '2/10 (குறைவு)');
+
+  assert.strictEqual(renderSlotValue('severity', '5/10', 'en'), '5/10 (Moderate (Medium))');
+  assert.strictEqual(renderSlotValue('severity', '5/10', 'hi'), '5/10 (मध्यम)');
+  assert.strictEqual(renderSlotValue('severity', '5/10', 'ta'), '5/10 (நடுத்தரம்)');
+
+  assert.strictEqual(renderSlotValue('severity', '8/10 (Severe)', 'en'), '8/10 (Severe (A lot))');
+  assert.strictEqual(renderSlotValue('severity', '8/10 (Severe)', 'hi'), '8/10 (बहुत ज्यादा)');
+  assert.strictEqual(renderSlotValue('severity', '8/10 (Severe)', 'ta'), '8/10 (மிக அதிகம்)');
+
+  assert.strictEqual(renderSlotValue('severity', '10/10', 'en'), '10/10 (Severe (A lot))');
+  assert.strictEqual(renderSlotValue('severity', '10/10', 'hi'), '10/10 (बहुत ज्यादा)');
+  assert.strictEqual(renderSlotValue('severity', '10/10', 'ta'), '10/10 (மிக அதிகம்)');
+
+  // Out-of-range or malformed -> original text
+  for (const lang of ['en', 'hi', 'ta']) {
+    assert.strictEqual(renderSlotValue('severity', '0/10', lang), '0/10');
+    assert.strictEqual(renderSlotValue('severity', '11/10', lang), '11/10');
+    assert.strictEqual(renderSlotValue('severity', 'abc', lang), 'abc');
+  }
+});
+
 console.log('\n===============================================================');
 console.log(` VOICE-CORE TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

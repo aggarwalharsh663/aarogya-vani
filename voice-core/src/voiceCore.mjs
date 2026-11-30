@@ -1418,6 +1418,22 @@ function renderSlotValue(slot, code, lang = 'en') {
     return raw;
   }
 
+  // Handle numeric legacy severity values (n/10, optionally with a label)
+  // Mapping: 1-3 -> low, 4-6 -> medium, 7-10 -> high; out-of-range or malformed -> original text
+  if (slot === 'severity') {
+    const numMatch = raw.match(/^(\d+)\s*\/\s*10(?:\s*\([^)]*\))?$/);
+    if (numMatch) {
+      const n = Number(numMatch[1]);
+      if (Number.isInteger(n) && n >= 1 && n <= 10) {
+        const canon = n <= 3 ? 'low' : n <= 6 ? 'medium' : 'high';
+        if (Object.prototype.hasOwnProperty.call(slotMap, canon)) {
+          return `${n}/10 (${slotMap[canon]})`;
+        }
+      }
+      return raw;
+    }
+  }
+
   const rules = legacyToCode[slot] || [];
   for (const [re, canon] of rules) {
     if (re.test(raw) && Object.prototype.hasOwnProperty.call(slotMap, canon)) {
