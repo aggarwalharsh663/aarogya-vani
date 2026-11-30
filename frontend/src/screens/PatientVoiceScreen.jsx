@@ -265,6 +265,112 @@ function ReplaySpeakerKey({ onClick, ariaLabel }) {
   );
 }
 
+export function createTurnSyncManager({
+  isSample = false,
+  getAuthToken = () => getAuthSession().token,
+  isOnline = () => (typeof navigator === 'undefined' ? true : navigator.onLine),
+  isOffline = () => false,
+  getSessionId: externalGetSessionId,
+  setSessionId: externalSetSessionId,
+  pendingQueue = [],
+  demoLogin: loginFn = demoLogin,
+  createSession: createSessionFn = createSession,
+  recordConsent: recordConsentFn = recordConsent,
+  submitVoiceTurn: submitVoiceTurnFn = submitVoiceTurn,
+  onTokenAssigned,
+  onFallbackToken,
+  onSetupFailed
+} = {}) {
+  let internalSessionId = null;
+  const getSessionId = externalGetSessionId || (() => internalSessionId);
+  const setSessionId = externalSetSessionId || ((id) => { internalSessionId = id; });
+  let flushPromise = null;
+
+  const flush = async () => {
+    if (isSample) return;
+    if (flushPromise) return flushPromise;
+    flushPromise = (async () => {
+      try {
+        while (pendingQueue.length > 0) {
+          const sid = getSessionId();
+          if (!isOnline() || isOffline() || !getAuthToken() || !sid) break;
+          const next = pendingQueue[0];
+          try {
+            await submitVoiceTurnFn(sid, next.originalTranscript, next.confidence, next.questionId);
+            pendingQueue.shift();
+          } catch {
+            // Keep failed turn at the head of the queue for retry; preserve order
+            break;
+          }
+        }
+      } finally {
+        flushPromise = null;
+      }
+    })();
+    return flushPromise;
+  };
+
+  const handleTurn = async (turnInput) => {
+    if (isSample || !turnInput) return;
+    const turnId = turnInput.turnId ?? turnInput.seq;
+    const turn = {
+      turnId,
+      questionId: turnInput.questionId || 'chiefComplaint',
+      originalTranscript: turnInput.originalTranscript ?? turnInput.text ?? '',
+      confidence: turnInput.confidence ?? 0.92
+    };
+    if (!turn.originalTranscript) return;
+
+    // Always push to pendingTurnsRef first (preserving order, avoiding duplicates by turn id)
+    if (!pendingQueue.some((t) => t.turnId === turnId)) {
+      pendingQueue.push(turn);
+    }
+
+    if (isOnline() && !isOffline() && getAuthToken() && getSessionId()) {
+      await flush();
+    }
+  };
+
+  const startSetup = async (language) => {
+    onSetupFailed?.(false);
+    if (!isOnline()) {
+      onFallbackToken?.();
+      return;
+    }
+    try {
+      let token = getAuthToken();
+      if (!token) {
+        const auth = await loginFn();
+        token = auth?.token;
+      }
+      if (!token) {
+        onSetupFailed?.(true);
+        onFallbackToken?.();
+        return;
+      }
+      if (!getSessionId()) {
+        const created = await createSessionFn(language, Boolean(isSample));
+        setSessionId(created.sessionId);
+        onTokenAssigned?.(created.tokenNumber);
+      }
+      await recordConsentFn(getSessionId(), true);
+      if (!isSample) {
+        await flush();
+      }
+    } catch {
+      onSetupFailed?.(true);
+      onFallbackToken?.();
+    }
+  };
+
+  return {
+    handleTurn,
+    flush,
+    startSetup,
+    getPendingCount: () => pendingQueue.length
+  };
+}
+
 export function PatientVoiceScreen({
   language = 'hi',
   isSample = false,
@@ -280,6 +386,7 @@ export function PatientVoiceScreen({
   const [consentGiven, setConsentGiven] = useState(false);
   const [typedInput, setTypedInput] = useState('');
   const [nurseUnlocked, setNurseUnlocked] = useState(false);
+  const [setupFailed, setSetupFailed] = useState(false);
   const [holdingLock, setHoldingLock] = useState(false);
   const [assignedToken, setAssignedToken] = useState(sessionMeta?.tokenNumber || null);
   const sessionIdRef = useRef(sessionMeta?.sessionId || null);
@@ -287,6 +394,7 @@ export function PatientVoiceScreen({
   const recordedTurnsRef = useRef([]);
   const lastSentSeqRef = useRef(null);
   const holdTimerRef = useRef(null);
+  const isOfflineRef = useRef(false);
 
   const showDebug = typeof window !== 'undefined'
     && new URLSearchParams(window.location.search).get('debug') === '1';
@@ -316,6 +424,24 @@ export function PatientVoiceScreen({
     correctTranscript
   } = useVoiceSession(language);
 
+  isOfflineRef.current = isOffline;
+
+  const turnSyncRef = useRef(null);
+  if (!turnSyncRef.current) {
+    turnSyncRef.current = createTurnSyncManager({
+      isSample: Boolean(isSample),
+      isOffline: () => isOfflineRef.current,
+      getSessionId: () => sessionIdRef.current,
+      setSessionId: (id) => { sessionIdRef.current = id; },
+      pendingQueue: pendingTurnsRef.current,
+      onTokenAssigned: (tok) => setAssignedToken(tok),
+      onFallbackToken: () => {
+        setAssignedToken((prev) => prev || `${isSample ? 'S' : 'A'}-${Math.floor(200 + (Date.now() % 799))}`);
+      },
+      onSetupFailed: (failed) => setSetupFailed(failed)
+    });
+  }
+
   useEffect(() => () => {
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
   }, []);
@@ -331,8 +457,6 @@ export function PatientVoiceScreen({
   }, [urgent, assignedToken, transcript, isSample, onUrgentAlert]);
 
   useEffect(() => {
-    const { token } = getAuthSession();
-    const online = typeof navigator === 'undefined' ? true : navigator.onLine;
     if (!lastFinalTurn?.text) {
       return;
     }
@@ -342,23 +466,20 @@ export function PatientVoiceScreen({
     lastSentSeqRef.current = lastFinalTurn.seq;
     const qId = lastFinalTurn.questionId || currentQuestion?.id || 'chiefComplaint';
     const turnRecord = {
+      turnId: lastFinalTurn.seq,
       turnIndex: recordedTurnsRef.current.length + 1,
       questionId: qId,
       originalTranscript: lastFinalTurn.text,
       canonicalSlots: extractCanonicalSlots(lastFinalTurn.text, language),
-      confidence: lastFinalTurn.confidence || 0.92
+      confidence: lastFinalTurn.confidence ?? 0.92
     };
     recordedTurnsRef.current = [...recordedTurnsRef.current, turnRecord];
 
-    if (!online || isOffline || !token) {
+    if (isSample) {
       return;
     }
-    if (!sessionIdRef.current) {
-      pendingTurnsRef.current.push(turnRecord);
-      return;
-    }
-    submitVoiceTurn(sessionIdRef.current, turnRecord.originalTranscript, turnRecord.confidence, turnRecord.questionId).catch(() => {});
-  }, [lastFinalTurn, isOffline, currentQuestion?.id, language]);
+    turnSyncRef.current.handleTurn(turnRecord);
+  }, [lastFinalTurn, isOffline, isSample, currentQuestion?.id, language]);
 
   const handleLockPointerDown = () => {
     if (nurseUnlocked) {
@@ -384,44 +505,7 @@ export function PatientVoiceScreen({
   const handleConsentAccept = () => {
     setConsentGiven(true);
     start(isSample ? sampleKey : undefined);
-
-    const online = typeof navigator === 'undefined' ? true : navigator.onLine;
-    if (online) {
-      Promise.resolve()
-        .then(async () => {
-          let { token } = getAuthSession();
-          if (!token) {
-            try {
-              const auth = await demoLogin();
-              token = auth?.token;
-            } catch {}
-          }
-          if (!token) {
-            if (!assignedToken) {
-              setAssignedToken(`${isSample ? 'S' : 'A'}-${Math.floor(200 + (Date.now() % 799))}`);
-            }
-            return;
-          }
-          if (!sessionIdRef.current) {
-            const created = await createSession(language, Boolean(isSample));
-            sessionIdRef.current = created.sessionId;
-            setAssignedToken(created.tokenNumber);
-            // Flush any turns recorded while session creation was in flight
-            while (pendingTurnsRef.current.length > 0) {
-              const t = pendingTurnsRef.current.shift();
-              submitVoiceTurn(created.sessionId, t.originalTranscript, t.confidence, t.questionId).catch(() => {});
-            }
-          }
-          await recordConsent(sessionIdRef.current, true);
-        })
-        .catch(() => {
-          if (!assignedToken) {
-            setAssignedToken(`${isSample ? 'S' : 'A'}-${Math.floor(200 + (Date.now() % 799))}`);
-          }
-        });
-    } else if (!assignedToken) {
-      setAssignedToken(`${isSample ? 'S' : 'A'}-${Math.floor(200 + (Date.now() % 799))}`);
-    }
+    turnSyncRef.current.startSetup(language);
   };
 
   const handleMicToggle = () => {
@@ -438,6 +522,7 @@ export function PatientVoiceScreen({
     const online = typeof navigator === 'undefined' ? true : navigator.onLine;
     if (confirmed && token && online && !isOffline && sessionIdRef.current) {
       try {
+        await turnSyncRef.current.flush();
         await buildServerSummary(sessionIdRef.current);
         await confirmServerSummary(sessionIdRef.current, true);
       } catch {}
@@ -477,7 +562,7 @@ export function PatientVoiceScreen({
     isOffline && !isSample
   );
   const showTypingControls = consentGiven && !isSample && status !== 'confirming' && status !== 'done'
-    && (nurseAssistMode || status === 'error' || nurseUnlocked);
+    && (nurseAssistMode || status === 'error' || nurseUnlocked || setupFailed);
   const showNurseStrip = nurseUnlocked
     || showTypingControls
     || (isSample && status === 'done')

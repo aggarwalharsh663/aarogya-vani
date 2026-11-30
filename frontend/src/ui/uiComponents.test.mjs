@@ -13,7 +13,7 @@ import {
 } from './index.js';
 import { LandingScreen } from '../screens/LandingScreen.jsx';
 import { NurseScreen } from '../screens/NurseScreen.jsx';
-import { PatientVoiceScreen } from '../screens/PatientVoiceScreen.jsx';
+import { PatientVoiceScreen, createTurnSyncManager } from '../screens/PatientVoiceScreen.jsx';
 import { DoctorScreen } from '../screens/DoctorScreen.jsx';
 import { LoginScreen } from '../screens/LoginScreen.jsx';
 import { UnsupportedBrowserScreen } from '../screens/UnsupportedBrowserScreen.jsx';
@@ -323,6 +323,93 @@ test('UI-19: Sample records are visibly flagged SAMPLE DATA on PatientVoiceScree
   assert.ok(doctorHtml.includes('A-201 — SAMPLE DATA'));
   assert.equal(doctorHtml.includes('A-202 — SAMPLE DATA'), false);
 });
+
+await (async () => {
+  let localPassed = false;
+  total += 1;
+  try {
+    // UI-20: Turn queue during pending demoLogin / session setup + sample mode exclusion + setup failure fallback
+    assert.equal(typeof createTurnSyncManager, 'function', 'createTurnSyncManager must be exported from PatientVoiceScreen');
+
+    // Case 1: Slow demoLogin; 2 turns arrive before setup completes -> sent once, in order, after setup
+    let token = null;
+    let resolveLogin;
+    const loginPromise = new Promise((r) => { resolveLogin = r; });
+    const sent = [];
+    let setupFailedFlag = false;
+
+    const mgr = createTurnSyncManager({
+      isSample: false,
+      getAuthToken: () => token,
+      isOnline: () => true,
+      demoLogin: async () => {
+        const auth = await loginPromise;
+        token = auth.token;
+        return auth;
+      },
+      createSession: async () => ({ sessionId: 'ses-1', tokenNumber: 'A-105' }),
+      recordConsent: async () => {},
+      submitVoiceTurn: async (sid, text, conf, qId) => {
+        sent.push({ sid, text, conf, qId });
+      },
+      onSetupFailed: (v) => { setupFailedFlag = v; }
+    });
+
+    const setupDone = mgr.startSetup('hi');
+    // Turns arrive while demoLogin is still pending (token === null)
+    await mgr.handleTurn({ seq: 1, questionId: 'chiefComplaint', text: 'bukhar hai', confidence: 0.9 });
+    await mgr.handleTurn({ seq: 2, questionId: 'duration', text: 'do din se', confidence: 0.9 });
+    // Duplicate seq must be ignored
+    await mgr.handleTurn({ seq: 2, questionId: 'duration', text: 'do din se', confidence: 0.9 });
+    assert.equal(sent.length, 0, 'Turns must wait until demoLogin + createSession finish');
+
+    resolveLogin({ token: 'jwt-123' });
+    await setupDone;
+    assert.equal(setupFailedFlag, false);
+    assert.deepEqual(sent.map(s => s.text), ['bukhar hai', 'do din se'], 'Queued turns must flush once and in order');
+
+    // Case 2: Setup failure keeps queue and triggers nurse fallback
+    let failFallback = false;
+    const sentFail = [];
+    const mgrFail = createTurnSyncManager({
+      isSample: false,
+      getAuthToken: () => null,
+      isOnline: () => true,
+      demoLogin: async () => { throw new Error('network down'); },
+      createSession: async () => ({ sessionId: 'ses-2', tokenNumber: 'A-106' }),
+      recordConsent: async () => {},
+      submitVoiceTurn: async (sid, text) => { sentFail.push(text); },
+      onSetupFailed: (v) => { failFallback = v; }
+    });
+    await mgrFail.handleTurn({ seq: 1, questionId: 'chiefComplaint', text: 'sir dard', confidence: 0.85 });
+    await mgrFail.startSetup('hi');
+    assert.equal(failFallback, true, 'Setup failure must trigger nurse fallback');
+    assert.equal(mgrFail.getPendingCount(), 1, 'Setup failure must keep pending queue');
+    assert.equal(sentFail.length, 0);
+
+    // Case 3: Sample mode never queues turns
+    const mgrSample = createTurnSyncManager({
+      isSample: true,
+      getAuthToken: () => null,
+      isOnline: () => true,
+      demoLogin: async () => ({ token: 'jwt' }),
+      createSession: async () => ({ sessionId: 'ses-s', tokenNumber: 'S-101' }),
+      recordConsent: async () => {},
+      submitVoiceTurn: async () => {},
+      onSetupFailed: () => {}
+    });
+    await mgrSample.handleTurn({ seq: 1, questionId: 'chiefComplaint', text: 'sample', confidence: 0.9 });
+    assert.equal(mgrSample.getPendingCount(), 0, 'Sample mode must never queue turns');
+
+    localPassed = true;
+  } catch (err) {
+    console.log(`  ✗ FAIL [${total}]: UI-20: Turn queue preserves turns during pending demoLogin and setup failure\n    -> ${err.message}`);
+  }
+  if (localPassed) {
+    passed += 1;
+    console.log(`  ✓ PASS [${total}]: UI-20: Turn queue preserves turns during pending demoLogin and setup failure`);
+  }
+})();
 
 console.log('\n===============================================================');
 console.log(` FRONTEND UI TEST RESULTS: ${passed} / ${total} PASSED`);
