@@ -17,15 +17,24 @@ export const DEFAULT_SPEECH_RATE = 0.85;
 // ---------------------------------------------------------------------------
 // Lang normalisation
 // ---------------------------------------------------------------------------
+function normaliseBcp47Tag(raw = '') {
+  const parts = String(raw).trim().replace(/_/g, '-').split('-').filter(Boolean);
+  if (parts.length === 0) return '';
+  const lang = parts[0].toLowerCase();
+  if (parts.length === 1) return lang;
+  return [lang, parts[1].toUpperCase(), ...parts.slice(2)].join('-');
+}
+
 /**
- * Normalise any lang string to BCP-47 (hi-IN / ta-IN).
- * Handles: 'hi', 'hi_IN', 'hi-IN', 'ta', 'ta_IN', etc.
+ * Normalise any lang string to BCP-47 (hi-IN / ta-IN when no region is given).
+ * Normalises case and separators (hi_in -> hi-IN) while keeping explicit regions (hi-FJ -> hi-FJ).
  */
 export function normaliseLang(raw = '') {
-  const s = String(raw).trim().replace('_', '-');
-  if (/^hi/i.test(s)) return 'hi-IN';
-  if (/^ta/i.test(s)) return 'ta-IN';
-  return s || 'hi-IN';
+  const tag = normaliseBcp47Tag(raw);
+  if (!tag) return 'hi-IN';
+  if (tag === 'hi') return 'hi-IN';
+  if (tag === 'ta') return 'ta-IN';
+  return tag;
 }
 
 /**
@@ -87,14 +96,18 @@ export function selectVoiceForLanguage(voices = [], language = 'hi') {
   };
   const preferredList = PREFERRED_PATTERNS[targetLocale] || [];
 
-  // Score a single voice (lower = better)
+  // Score a single voice (lower = better):
+  //   0   = exact locale match (hi-IN / ta-IN)
+  //   100 = language-only match (hi / ta)
+  //   200 = different region (e.g. hi-FJ / ta-SG)
   const score = (v) => {
-    const vLang = normaliseLang(v.lang || '');
-    const isExact = vLang === targetLocale;
-    const isPrefix = !isExact && (v.lang || '').toLowerCase().startsWith(shortCode);
-    if (!isExact && !isPrefix) return 9999;
+    const vTag = normaliseBcp47Tag(v.lang || '');
+    const isExact = vTag === targetLocale;
+    const isLangOnly = !isExact && vTag === shortCode;
+    const isOtherRegion = !isExact && !isLangOnly && vTag.startsWith(`${shortCode}-`);
+    if (!isExact && !isLangOnly && !isOtherRegion) return 9999;
 
-    let s = isExact ? 0 : 100;         // exact match wins over prefix
+    let s = isExact ? 0 : isLangOnly ? 100 : 200;
     // Preferred family bonus (lower index → better score)
     const famIdx = preferredList.findIndex(re => re.test(v.name || ''));
     if (famIdx >= 0) s += famIdx;        // e.g. 0,1,2…

@@ -802,6 +802,41 @@ await runTest('VHOOK-26: safetyTimer timeout invalidates handlers, cancels synth
   assert.equal(ctrlNormal.getUtteranceLog().some(e => e.text === 'timeout recovery'), false, 'Normal utterance must not log timeout recovery');
 });
 
+await runTest('VHOOK-27: normaliseLang preserves explicit regions and selectVoiceForLanguage ranks hi-IN > hi > hi-FJ regardless of order or localService', async () => {
+  // Explicit regions are preserved with normalised case and '-' separator
+  assert.equal(normaliseLang('hi_in'), 'hi-IN');
+  assert.equal(normaliseLang('HI_IN'), 'hi-IN');
+  assert.equal(normaliseLang('hi-FJ'), 'hi-FJ');
+  assert.equal(normaliseLang('hi_fj'), 'hi-FJ');
+  assert.equal(normaliseLang('ta_in'), 'ta-IN');
+  assert.equal(normaliseLang('TA_sg'), 'ta-SG');
+
+  const vFJ = { name: 'Local Fiji Hindi', lang: 'hi-FJ', voiceURI: 'aaa-hi-fj', localService: true };
+  const vIN = { name: 'Online India Hindi', lang: 'hi-IN', voiceURI: 'zzz-hi-in', localService: false };
+  const vGen = { name: 'Generic Hindi', lang: 'hi', voiceURI: 'mmm-hi', localService: false };
+
+  // All orderings of [hi-FJ (local), hi-IN (online), hi (generic)] must pick hi-IN
+  const perms3 = [
+    [vFJ, vIN, vGen],
+    [vFJ, vGen, vIN],
+    [vIN, vFJ, vGen],
+    [vIN, vGen, vFJ],
+    [vGen, vFJ, vIN],
+    [vGen, vIN, vFJ]
+  ];
+  for (const list of perms3) {
+    assert.equal(selectVoiceForLanguage(list, 'hi').voiceURI, 'zzz-hi-in', 'hi-IN (online) must beat hi-FJ (local) and generic hi');
+  }
+
+  // With only hi-FJ (local) and hi (generic), hi must win over hi-FJ regardless of order
+  assert.equal(selectVoiceForLanguage([vFJ, vGen], 'hi').voiceURI, 'mmm-hi', 'Generic hi must beat hi-FJ');
+  assert.equal(selectVoiceForLanguage([vGen, vFJ], 'hi').voiceURI, 'mmm-hi', 'Generic hi must beat hi-FJ regardless of order');
+
+  // Underscore & case variants in voice.lang still match exact tier
+  const vUnderscore = { name: 'Lower Underscore Hindi', lang: 'hi_in', voiceURI: 'u-hi-in', localService: false };
+  assert.equal(selectVoiceForLanguage([vFJ, vUnderscore], 'hi').voiceURI, 'u-hi-in', 'hi_in must normalise to hi-IN and beat hi-FJ');
+});
+
 console.log('\n===============================================================');
 console.log(`   FRONTEND VOICE TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');
