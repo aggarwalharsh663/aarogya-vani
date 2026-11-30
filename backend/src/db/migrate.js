@@ -73,8 +73,23 @@ async function runMigrations() {
     );
   `);
   await query(`
-    INSERT INTO token_counters (prefix, last_number) VALUES ('A', 101), ('S', 100)
-    ON CONFLICT (prefix) DO NOTHING;
+    INSERT INTO token_counters (prefix, last_number)
+    SELECT
+      v.prefix,
+      GREATEST(
+        v.min_val,
+        COALESCE(
+          (
+            SELECT MAX(CAST(SUBSTRING(s.token_number FROM '^[A-Z]+-(\\d+)$') AS INT))
+            FROM sessions s
+            WHERE s.token_number ~ ('^' || v.prefix || '-\\d+$')
+          ),
+          v.min_val
+        )
+      )
+    FROM (VALUES ('A', 101), ('S', 100)) AS v(prefix, min_val)
+    ON CONFLICT (prefix) DO UPDATE
+      SET last_number = GREATEST(token_counters.last_number, EXCLUDED.last_number);
   `);
 
   // 5. Patient Summaries table with AES-256 encrypted clinical fields at rest

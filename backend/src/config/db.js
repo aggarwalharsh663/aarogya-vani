@@ -96,9 +96,21 @@ async function query(text, params = []) {
 
   // Token counters (atomic increment in memory store matching Postgres INSERT ... ON CONFLICT DO UPDATE RETURNING)
   if (normalized.includes('INTO token_counters')) {
-    if (normalized.includes('DO NOTHING')) {
-      if (inMemoryStore.tokenCounters.A === undefined) inMemoryStore.tokenCounters.A = 101;
-      if (inMemoryStore.tokenCounters.S === undefined) inMemoryStore.tokenCounters.S = 100;
+    if (normalized.includes('GREATEST') || normalized.includes('DO NOTHING')) {
+      const maxSuffix = (pfx) => {
+        const re = new RegExp(`^${pfx}-(\\d+)$`);
+        let max = 0;
+        for (const s of inMemoryStore.sessions) {
+          const m = typeof s.token_number === 'string' && s.token_number.match(re);
+          if (m) {
+            const n = parseInt(m[1], 10);
+            if (!isNaN(n) && n > max) max = n;
+          }
+        }
+        return max;
+      };
+      inMemoryStore.tokenCounters.A = Math.max(101, inMemoryStore.tokenCounters.A ?? 101, maxSuffix('A'));
+      inMemoryStore.tokenCounters.S = Math.max(100, inMemoryStore.tokenCounters.S ?? 100, maxSuffix('S'));
       return { rows: [], rowCount: 0 };
     }
     const prefix = params[0] || 'A';

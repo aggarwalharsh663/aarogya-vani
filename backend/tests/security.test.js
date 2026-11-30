@@ -712,6 +712,54 @@ async function runSecurityTestSuite() {
     'SEC-42: Zero patient transcript text leaked into server stdout logs across turn, transcript, summary, and translate'
   );
 
+  // ---------------------------------------------------------------------------
+  // 24. Migration Token Counter Seeding from Existing Sessions (GREATEST + Idempotent)
+  // ---------------------------------------------------------------------------
+  // (a) Pre-insert sessions with A-150 and S-120, run migrate, create new sessions -> A-151 and S-121
+  await query(
+    `INSERT INTO sessions (token_number, language, status, is_urgent, nurse_id, is_sample)
+     VALUES ($1, $2, 'completed', FALSE, $3, FALSE);`,
+    ['A-150', 'hi', nurseId]
+  );
+  await query(
+    `INSERT INTO sessions (token_number, language, status, is_urgent, nurse_id, is_sample)
+     VALUES ($1, $2, 'completed', FALSE, $3, TRUE);`,
+    ['S-120', 'ta', nurseId]
+  );
+  await runMigrations();
+  // (b) Running migrate twice must be idempotent and never alter counters
+  await runMigrations();
+
+  const afterMigReal = await request(app)
+    .post('/api/sessions')
+    .set('Authorization', `Bearer ${nurseToken}`)
+    .send({ language: 'hi' });
+  const afterMigSample = await request(app)
+    .post('/api/sessions')
+    .set('Authorization', `Bearer ${nurseToken}`)
+    .send({ language: 'ta', isSample: true });
+
+  // (c) Verify 20 concurrent creations still give 20 unique tokens starting after A-151
+  const postMigConcurrent = await Promise.all(
+    Array.from({ length: 20 }, () =>
+      request(app)
+        .post('/api/sessions')
+        .set('Authorization', `Bearer ${nurseToken}`)
+        .send({ language: 'hi' })
+    )
+  );
+  const postMigTokens = new Set(postMigConcurrent.map(r => r.body.tokenNumber));
+
+  reportTest(
+    afterMigReal.status === 201 &&
+      afterMigReal.body.tokenNumber === 'A-151' &&
+      afterMigSample.status === 201 &&
+      afterMigSample.body.tokenNumber === 'S-121' &&
+      postMigTokens.size === 20,
+    'SEC-43: runMigrations() seeds token_counters from existing A-150/S-120 -> A-151/S-121, is idempotent, and stays unique under 20 concurrent calls',
+    `(got real=${afterMigReal.body.tokenNumber}, sample=${afterMigSample.body.tokenNumber})`
+  );
+
   originalConsoleLog('\n===============================================================');
   originalConsoleLog(` ALL SECURITY TESTS PASSED: ${passedTests} / ${totalTests} (100%)`);
   originalConsoleLog('===============================================================\n');
