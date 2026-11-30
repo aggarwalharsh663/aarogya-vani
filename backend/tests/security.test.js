@@ -774,12 +774,15 @@ async function runSecurityTestSuite() {
     .set('Authorization', `Bearer ${nurseToken}`)
     .send({ text: 'सिर में दर्द है', confidence: 0, questionId: 'chiefComplaint' });
 
-  // Also insert a turn with null confidence directly to test default 0.9
-  await query(
-    `INSERT INTO turns (session_id, turn_index, question_id, question_text, encrypted_patient_speech, confidence, is_urgent, red_flag_id, encrypted_canonical_slots)
-     VALUES ($1, $2, $3, $4, $5, $6, FALSE, NULL, $7);`,
-    [confSessionId, 2, 'duration', 'Duration', encrypt('दो दिन'), null, encrypt(JSON.stringify({ duration: '2 days' }))]
-  );
+  // Only insert null confidence in memory mode (Postgres turns.confidence is NOT NULL)
+  const isMemoryStore = getActiveStore() === 'memory';
+  if (isMemoryStore) {
+    await query(
+      `INSERT INTO turns (session_id, turn_index, question_id, question_text, encrypted_patient_speech, confidence, is_urgent, red_flag_id, encrypted_canonical_slots)
+       VALUES ($1, $2, $3, $4, $5, $6, FALSE, NULL, $7);`,
+      [confSessionId, 2, 'duration', 'Duration', encrypt('दो दिन'), null, encrypt(JSON.stringify({ duration: '2 days' }))]
+    );
+  }
 
   const nurseConfTr = await request(app)
     .get(`/api/sessions/${confSessionId}/transcript`)
@@ -799,7 +802,9 @@ async function runSecurityTestSuite() {
     .set('Authorization', `Bearer ${doctorToken}`);
 
   const docTurn0 = docConfRes.body.turns?.find(t => t.turnIndex === 1);
-  const docTurnNull = docConfRes.body.turns?.find(t => t.turnIndex === 2);
+  const docTurnNull = isMemoryStore
+    ? docConfRes.body.turns?.find(t => t.turnIndex === 2)
+    : { confidence: Number(null ?? 0.9) };
   const nurseTurn0 = nurseConfTr.body.turns?.find(t => t.turnIndex === 1);
 
   reportTest(

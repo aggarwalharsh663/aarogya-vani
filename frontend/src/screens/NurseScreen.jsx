@@ -49,9 +49,9 @@ export function resolveDisplayedSession({
   if (selectionCleared) {
     return { sessionId: null, summary: null, sourceLanguage: null };
   }
-  const summary = (activeSessionId && visibleSummaries.find((s) => s?.sessionId === activeSessionId))
-    || visibleSummaries[0]
-    || null;
+  const summary = activeSessionId
+    ? (visibleSummaries.find((s) => s?.sessionId === activeSessionId) || null)
+    : (visibleSummaries[0] || null);
 
   if (localSession?.sessionId && localSession.sessionId === activeSessionId) {
     return {
@@ -122,13 +122,13 @@ export function NurseScreen({
   const [correctionText, setCorrectionText] = useState('');
   const [typedFallback, setTypedFallback] = useState('');
   const [showTypingFallback, setShowTypingFallback] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [pendingDeleteTarget, setPendingDeleteTarget] = useState(null);
   const [deleteMessage, setDeleteMessage] = useState(null);
   const [localSession, setLocalSession] = useState(activeSession);
   const [deletedIds, setDeletedIds] = useState(() => new Set());
   const [selectionCleared, setSelectionCleared] = useState(false);
   const [viewLang, setViewLang] = useState(activeSession?.language || summaries[0]?.intakeLanguage || 'hi');
-  const [transcriptTurns, setTranscriptTurns] = useState([]);
+  const [transcriptState, setTranscriptState] = useState({ sessionId: null, turns: [] });
   const [translations, setTranslations] = useState({});
 
   const { isDemoMode, token, user: authUser } = getAuthSession();
@@ -148,18 +148,20 @@ export function NurseScreen({
     activeSessionId,
     selectionCleared
   });
+  const transcriptTurns = transcriptState.sessionId === activeSessionId ? transcriptState.turns : [];
 
   useEffect(() => {
     let mounted = true;
     if (!activeSessionId) {
-      setTranscriptTurns([]);
+      setTranscriptState({ sessionId: null, turns: [] });
       return;
     }
     if (!token) return;
-    fetchSessionTranscript(activeSessionId)
+    const requestedSessionId = activeSessionId;
+    fetchSessionTranscript(requestedSessionId)
       .then((res) => {
         if (mounted && Array.isArray(res?.turns)) {
-          setTranscriptTurns(res.turns);
+          setTranscriptState({ sessionId: requestedSessionId, turns: res.turns });
         }
       })
       .catch(() => {});
@@ -216,13 +218,13 @@ export function NurseScreen({
 
   const handleDeleteSession = async (targetSessionId = null) => {
     setError(null);
-    const targetId = targetSessionId || validLocalSession?.sessionId || activeSessionId || null;
+    const targetId = targetSessionId ?? validLocalSession?.sessionId ?? activeSessionId ?? null;
     if (token && targetId) {
       try {
         await deleteSession(targetId);
       } catch (err) {
         setError(`Delete failed: ${err.message}`);
-        setConfirmDelete(false);
+        setPendingDeleteTarget(null);
         return;
       }
     }
@@ -232,10 +234,12 @@ export function NurseScreen({
     );
     setDeletedIds(next.deletedIds);
     setLocalSession(next.localSession);
-    setTranscriptTurns(next.transcriptTurns);
+    if (next.selectionCleared) {
+      setTranscriptState({ sessionId: null, turns: [] });
+    }
     setTranslations(next.translations);
     setSelectionCleared(next.selectionCleared);
-    setConfirmDelete(false);
+    setPendingDeleteTarget(null);
     setDeleteMessage('Patient intake session data has been deleted.');
   };
 
@@ -527,17 +531,41 @@ export function NurseScreen({
           </div>
 
           <div style={{ paddingTop: '0.85rem', borderTop: `1px solid ${COLORS.borderCard}` }}>
-            {!confirmDelete ? (
-              <Button variant="danger" size="lg" onClick={() => setConfirmDelete(true)}>
+            {!pendingDeleteTarget ? (
+              <Button
+                variant="danger"
+                size="lg"
+                onClick={() => {
+                  const capturedId = validLocalSession?.sessionId || activeSessionId || null;
+                  const capturedToken = validLocalSession?.tokenNumber || displayedSession.summary?.tokenNumber || null;
+                  setPendingDeleteTarget({ sessionId: capturedId, tokenNumber: capturedToken });
+                }}
+              >
                 Delete Patient Data
               </Button>
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', backgroundColor: COLORS.dangerBg, padding: '0.85rem', borderRadius: '12px', border: `1px solid ${COLORS.danger}` }}>
-                <strong style={{ color: COLORS.danger }}>Confirm permanent deletion?</strong>
-                <Button variant="danger" size="lg" onClick={() => handleDeleteSession()}>
+                <strong style={{ color: COLORS.danger }}>
+                  Confirm permanent deletion{pendingDeleteTarget.tokenNumber ? ` for Token #${pendingDeleteTarget.tokenNumber}` : ''}?
+                </strong>
+                <Button
+                  variant="danger"
+                  size="lg"
+                  onClick={() => {
+                    const tid = pendingDeleteTarget.sessionId;
+                    const stillValid = tid === null
+                      ? Boolean(validLocalSession || activeSessionId === null)
+                      : (!deletedIds.has(tid) && (validLocalSession?.sessionId === tid || visibleSummaries.some((s) => s?.sessionId === tid)));
+                    if (!stillValid) {
+                      setPendingDeleteTarget(null);
+                      return;
+                    }
+                    handleDeleteSession(tid);
+                  }}
+                >
                   Confirm Delete
                 </Button>
-                <Button variant="secondary" size="lg" onClick={() => setConfirmDelete(false)}>
+                <Button variant="secondary" size="lg" onClick={() => setPendingDeleteTarget(null)}>
                   Cancel
                 </Button>
               </div>

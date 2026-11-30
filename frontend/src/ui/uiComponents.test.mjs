@@ -644,6 +644,69 @@ await (async () => {
   }
 })();
 
+await (async () => {
+  let localPassed = false;
+  total += 1;
+  try {
+    // UI-25: Empty-queue setup + consent gate + partial-drain result + NurseScreen activeSessionId summary isolation
+    const sent = [];
+    let consentFails = true;
+    const mgr = createTurnSyncManager({
+      isSample: false,
+      getAuthToken: () => 'jwt-1',
+      isOnline: () => true,
+      createSession: async () => ({ sessionId: 'ses-empty-first', tokenNumber: 'A-501' }),
+      recordConsent: async () => { if (consentFails) throw new Error('consent fail'); },
+      submitVoiceTurn: async (sid, text) => { sent.push({ sid, text }); }
+    });
+
+    // Setup where recordConsent fails: turns must NOT flush before consent succeeds
+    await mgr.startSetup('hi');
+    await mgr.handleTurn({ seq: 1, questionId: 'chiefComplaint', text: 'bukhar', confidence: 0.9 });
+    assert.equal(sent.length, 0, 'Turns must wait until recordConsent succeeds');
+
+    // Retry consent -> drains queued turn
+    consentFails = false;
+    await mgr.retryConsent();
+    assert.deepEqual(sent.map(s => s.text), ['bukhar'], 'retryConsent must drain queued turn');
+
+    // Empty-queue setup followed by new turn -> flush lock must not stick
+    const sent2 = [];
+    const mgr2 = createTurnSyncManager({
+      isSample: false,
+      getAuthToken: () => 'jwt-2',
+      isOnline: () => true,
+      createSession: async () => ({ sessionId: 'ses-empty-2', tokenNumber: 'A-502' }),
+      recordConsent: async () => {},
+      submitVoiceTurn: async (sid, text) => { sent2.push({ sid, text }); }
+    });
+    await mgr2.startSetup('hi');
+    assert.equal(sent2.length, 0);
+    await mgr2.handleTurn({ seq: 1, questionId: 'chiefComplaint', text: 'khansi', confidence: 0.9 });
+    assert.deepEqual(sent2.map(s => s.text), ['khansi'], 'First turn after empty-queue setup must flush');
+    const drainRes = await mgr2.flush();
+    assert.equal(drainRes.drained, true);
+
+    // NurseScreen: activeSessionId with no matching summary must not fall back to another patient's summary
+    const isolated = resolveDisplayedSession({
+      localSession: { sessionId: 'ses-ta-new', language: 'ta' },
+      visibleSummaries: [{ sessionId: 'ses-hi-old', tokenNumber: 'A-100', intakeLanguage: 'hi' }],
+      activeSessionId: 'ses-ta-new',
+      selectionCleared: false
+    });
+    assert.equal(isolated.summary, null, 'Must not pair activeSessionId with another patient summary');
+    assert.equal(isolated.sourceLanguage, 'ta');
+
+    localPassed = true;
+  } catch (err) {
+    console.log(`  ✗ FAIL [${total}]: UI-25: Drain lock, consent gate, and active summary isolation\n    -> ${err.message}`);
+  }
+  if (localPassed) {
+    passed += 1;
+    console.log(`  ✓ PASS [${total}]: UI-25: Drain lock, consent gate, and active summary isolation`);
+  }
+})();
+
 console.log('\n===============================================================');
 console.log(` FRONTEND UI TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

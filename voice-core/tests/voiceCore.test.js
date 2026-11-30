@@ -470,7 +470,8 @@ test('VC-40: medicinesTaken/existingIllnesses unknown labels show "not specified
   assert.equal(builtHi.patientReadback.includes('कोई दवा नहीं'), false, `Readback must not claim no medicines when never asked: ${builtHi.patientReadback}`);
 
   const builtTa = buildSummary({ language: 'ta', extractedState: { chiefComplaint: 'Fever', duration: '2 days' } });
-  assert.equal(builtTa.patientReadback.includes('மருந்து இல்லை'), false, `Tamil readback must not claim no medicines when never asked: ${builtTa.patientReadback}`);
+  assert.equal(builtTa.patientReadback.includes('மருந்து எதுவும் எடுக்கவில்லை'), false, `Tamil readback must not claim no medicines when never asked: ${builtTa.patientReadback}`);
+  assert.equal(builtTa.patientReadback.includes('மருந்து இல்லை'), false, `Tamil readback must not contain old negative phrase: ${builtTa.patientReadback}`);
 });
 
 test('VC-41: renderSlotValue parses numeric legacy severity (n/10) into localized qualitative label + number, and returns original for out-of-range/malformed', () => {

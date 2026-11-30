@@ -43,12 +43,12 @@ export function normaliseLang(raw = '') {
  */
 export function sanitizeTtsText(text = '', language = 'hi') {
   if (!text || typeof text !== 'string') return '';
-  const targetLang = normaliseLang(language);
+  const primaryLang = normaliseBcp47Tag(language).split('-')[0];
   let cleaned = text
     .replace(/\(\s*Nurse\s*:[^)]*\)/gi, '')
     .replace(/\(\s*Nurse\s*\)/gi, '');
 
-  if (targetLang === 'ta-IN') {
+  if (primaryLang === 'ta') {
     cleaned = cleaned.replace(/\bBP\b/gi, 'பிபி');
   } else {
     cleaned = cleaned.replace(/\bBP\b/gi, 'बीपी');

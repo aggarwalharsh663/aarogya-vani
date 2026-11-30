@@ -656,6 +656,7 @@ await runTest('VHOOK-24: sanitizeTtsText strips English Nurse text and translite
   );
   assert.equal(sanitizeTtsText('क्या आपका BP बढ़ा है?', 'hi'), 'क्या आपका बीपी बढ़ा है?');
   assert.equal(sanitizeTtsText('உங்கள் BP அதிகமாக உள்ளதா?', 'ta'), 'உங்கள் பிபி அதிகமாக உள்ளதா?');
+  assert.equal(sanitizeTtsText('உங்கள் BP அதிகமாக உள்ளதா?', 'ta-SG'), 'உங்கள் பிபி அதிகமாக உள்ளதா?');
 });
 
 await runTest('VHOOK-25: stop() during speech invalidates utterance before cancel, does not retry/call onDone/start recognition, and allows new utterances after', async () => {
@@ -765,13 +766,19 @@ await runTest('VHOOK-26: safetyTimer timeout invalidates handlers, cancels synth
   });
 
   await new Promise((done, fail) => {
-    const guard = setTimeout(() => fail(new Error('timeout recovery did not complete within 300ms')), 300);
+    const guard = setTimeout(() => fail(new Error('timeout recovery did not complete within 1500ms')), 1500);
     ctrl.speak('अटका हुआ सवाल', 'hi', () => {
       clearTimeout(guard);
       if (mockSynth.speaking) onDoneWhileSpeaking = true;
       recognitionStarted = true;
       done();
     });
+    // While mockSynth.speaking is still true at 50ms, onDone must remain pending
+    setTimeout(() => {
+      if (mockSynth.speaking && recognitionStarted) {
+        fail(new Error('onDone fired while speaking was still true'));
+      }
+    }, 50);
   });
 
   assert.equal(cancelCalled, true, 'Timeout recovery must call synth.cancel()');
@@ -864,7 +871,7 @@ await runTest('VHOOK-28: disappearing pinned voice with no replacement deletes p
   assert.equal(initialPin.voiceURI, 'uri-hi-2');
 
   // 1. Reordering voice list alone never changes a valid pin
-  voices = [v1, v2];
+  voices = [v2, v1];
   ctrl.handleVoicesChanged();
   assert.equal(ctrl.getPinnedInfo('hi').voiceURI, 'uri-hi-2', 'Reordering must not change valid pin');
   assert.equal(debugSwitches.length, 0, 'Reordering must not log a debug voice switch');

@@ -54,7 +54,8 @@ const PATIENT_COPY = {
     urgentSub: 'यह जरूरी लक्षण हो सकता है। कृपया यहीं रुकें और नर्स को दिखाएं।',
     thankTitle: 'धन्यवाद',
     thankTokenLabel: 'आपका टोकन नंबर',
-    thankGoDoctor: 'आपकी जानकारी दर्ज हो गई है। कृपया डॉक्टर के पास जाएं।'
+    thankGoDoctor: 'आपकी जानकारी दर्ज हो गई है। कृपया डॉक्टर के पास जाएं।',
+    offlineTokenSuffix: ' (ऑफ़लाइन)'
   },
   ta: {
     consentTitle: 'பேசிச் சொல்லுங்கள்',
@@ -85,7 +86,8 @@ const PATIENT_COPY = {
     urgentSub: 'இது அவசர அறிகுறியாக இருக்கலாம். தயவுசெய்து உடனே செவிலியரை அணுகவும்.',
     thankTitle: 'நன்றி',
     thankTokenLabel: 'உங்கள் டோக்கன் எண்',
-    thankGoDoctor: 'உங்கள் விவரங்கள் பதிவு செய்யப்பட்டுள்ளன. மருத்துவரைச் சந்திக்கவும்.'
+    thankGoDoctor: 'உங்கள் விவரங்கள் பதிவு செய்யப்பட்டுள்ளன. மருத்துவரைச் சந்திக்கவும்.',
+    offlineTokenSuffix: ' (ஆஃப்லைன்)'
   }
 };
 
@@ -284,18 +286,21 @@ export function createTurnSyncManager({
 } = {}) {
   let internalSessionId = null;
   let serverToken = null;
+  let consentedSessionId = null;
   const getSessionId = externalGetSessionId || (() => internalSessionId);
   const setSessionId = externalSetSessionId || ((id) => { internalSessionId = id; });
   let flushPromise = null;
 
   const flush = async () => {
-    if (isSample) return;
+    if (isSample) return { drained: true, pendingCount: 0 };
     if (flushPromise) return flushPromise;
-    flushPromise = (async () => {
+    const drain = (async () => {
+      // Defer first queue check so outer flushPromise assignment completes before finally runs
+      await Promise.resolve();
       try {
         while (pendingQueue.length > 0) {
           const sid = getSessionId();
-          if (!isOnline() || isOffline() || !getAuthToken() || !sid) break;
+          if (!isOnline() || isOffline() || !getAuthToken() || !sid || consentedSessionId !== sid) break;
           const next = pendingQueue[0];
           try {
             await submitVoiceTurnFn(sid, next.originalTranscript, next.confidence, next.questionId);
@@ -305,11 +310,15 @@ export function createTurnSyncManager({
             break;
           }
         }
+        return { drained: pendingQueue.length === 0, pendingCount: pendingQueue.length };
       } finally {
-        flushPromise = null;
+        if (flushPromise === drain) {
+          flushPromise = null;
+        }
       }
     })();
-    return flushPromise;
+    flushPromise = drain;
+    return drain;
   };
 
   const handleTurn = async (turnInput) => {
@@ -328,7 +337,8 @@ export function createTurnSyncManager({
       pendingQueue.push(turn);
     }
 
-    if (isOnline() && !isOffline() && getAuthToken() && getSessionId()) {
+    const sid = getSessionId();
+    if (isOnline() && !isOffline() && getAuthToken() && sid && consentedSessionId === sid) {
       await flush();
     }
   };
@@ -337,6 +347,7 @@ export function createTurnSyncManager({
     onSetupFailed?.(false);
     onConsentError?.(null);
     if (!isOnline()) {
+      onSetupFailed?.(true);
       if (!serverToken) onFallbackToken?.();
       return;
     }
@@ -363,8 +374,10 @@ export function createTurnSyncManager({
       return;
     }
 
+    const sid = getSessionId();
     try {
-      await recordConsentFn(getSessionId(), true);
+      await recordConsentFn(sid, true);
+      consentedSessionId = sid;
       onConsentError?.(null);
       if (!isSample) {
         await flush();
@@ -379,6 +392,7 @@ export function createTurnSyncManager({
     if (!sid) return;
     try {
       await recordConsentFn(sid, true);
+      consentedSessionId = sid;
       onConsentError?.(null);
       if (!isSample) {
         await flush();
@@ -478,6 +492,19 @@ export function PatientVoiceScreen({
     });
   }
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || !consentGiven || isSample) return;
+    const handleOnline = () => {
+      if (!sessionIdRef.current) {
+        turnSyncRef.current.startSetup(language);
+      } else {
+        turnSyncRef.current.flush();
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [consentGiven, isSample, language]);
+
   useEffect(() => () => {
     if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
   }, []);
@@ -558,7 +585,11 @@ export function PatientVoiceScreen({
     const online = typeof navigator === 'undefined' ? true : navigator.onLine;
     if (confirmed && token && online && !isOffline && sessionIdRef.current) {
       try {
-        await turnSyncRef.current.flush();
+        const drainRes = await turnSyncRef.current.flush();
+        if (!drainRes?.drained) {
+          setConsentError('Some responses are still pending sync. Retry before confirming.');
+          return;
+        }
         await buildServerSummary(sessionIdRef.current);
         await confirmServerSummary(sessionIdRef.current, true);
       } catch {}
@@ -601,6 +632,8 @@ export function PatientVoiceScreen({
     && (nurseAssistMode || status === 'error' || nurseUnlocked || setupFailed);
   const showNurseStrip = nurseUnlocked
     || showTypingControls
+    || Boolean(consentError)
+    || (setupFailed && !sessionIdRef.current)
     || (isSample && status === 'done')
     || (!isSample && consentGiven && status !== 'confirming' && status !== 'done')
     || (!consentGiven && !isSample && isOffline)
@@ -662,7 +695,7 @@ export function PatientVoiceScreen({
               marginBottom: '1rem'
             }}
           >
-            #{assignedToken}{isOfflineToken ? ' (OFFLINE)' : ''}
+            #{assignedToken}{isOfflineToken ? copy.offlineTokenSuffix : ''}
           </div>
 
           <h1 style={{ fontSize: 'clamp(2.1rem, 7vw, 2.9rem)', fontWeight: '800', lineHeight: 1.2, margin: '0 0 1rem 0' }}>
@@ -753,7 +786,7 @@ export function PatientVoiceScreen({
                 fontWeight: '800'
               }}
             >
-              #{assignedToken}{isOfflineToken ? ' (OFFLINE)' : ''}
+              #{assignedToken}{isOfflineToken ? copy.offlineTokenSuffix : ''}
             </span>
             {isSample && (
               <span
@@ -960,7 +993,7 @@ export function PatientVoiceScreen({
                   {copy.thankTokenLabel}
                 </div>
                 <div style={{ fontSize: '3rem', fontWeight: '800', color: COLORS.ink, marginTop: '0.2rem' }}>
-                  #{assignedToken}{isOfflineToken ? ' (OFFLINE)' : ''}
+                  #{assignedToken}{isOfflineToken ? copy.offlineTokenSuffix : ''}
                 </div>
               </div>
               <p style={{ fontSize: '1.25rem', fontWeight: '600', color: COLORS.ink, lineHeight: 1.5, margin: 0 }}>
@@ -1122,6 +1155,17 @@ export function PatientVoiceScreen({
               <Button variant="primary" size="lg" fullWidth={true} onClick={() => start('hindiFever')}>
                 Try a sample patient
               </Button>
+            )}
+
+            {setupFailed && !sessionIdRef.current && !isSample && (
+              <div role="alert" style={{ padding: '0.65rem 0.75rem', borderRadius: RADIUS, backgroundColor: '#FFF5F0', border: `2px solid ${COLORS.urgent}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.88rem', fontWeight: '700', color: COLORS.urgent }}>
+                  Session setup pending — retry when online.
+                </span>
+                <Button variant="secondary" size="sm" onClick={() => turnSyncRef.current.startSetup(language)}>
+                  Retry setup
+                </Button>
+              </div>
             )}
 
             {consentError && (
