@@ -732,6 +732,76 @@ await runTest('VHOOK-25: stop() during speech invalidates utterance before cance
   assert.equal(normalDoneCalls, 1, 'Normal utterance must call onDone once');
 });
 
+await runTest('VHOOK-26: safetyTimer timeout invalidates handlers, cancels synth, waits for speaking=false before onDone, and logs "timeout recovery"', async () => {
+  const voices = [
+    { name: 'Google हिन्दी', lang: 'hi-IN', voiceURI: 'Google हिन्दी', localService: false }
+  ];
+
+  // Case 1: Utterance hangs (never fires onend) while synth.speaking stays true until 80ms after cancel()
+  let cancelCalled = false;
+  let recognitionStarted = false;
+  let onDoneWhileSpeaking = false;
+  const mockSynth = {
+    speaking: false,
+    pending: false,
+    getVoices: () => voices,
+    speak: () => {
+      mockSynth.speaking = true;
+      // Intentionally never fires onend
+    },
+    cancel: () => {
+      cancelCalled = true;
+      // Simulate browser taking 80ms after cancel() to clear speaking=false
+      setTimeout(() => {
+        mockSynth.speaking = false;
+      }, 80);
+    }
+  };
+
+  const ctrl = createSpeechSynthesisController({
+    getSynth: () => mockSynth,
+    getUtteranceCtor: () => MockUtterancePinTest,
+    getTimeoutMs: () => 25
+  });
+
+  await new Promise((done, fail) => {
+    const guard = setTimeout(() => fail(new Error('timeout recovery did not complete within 300ms')), 300);
+    ctrl.speak('अटका हुआ सवाल', 'hi', () => {
+      clearTimeout(guard);
+      if (mockSynth.speaking) onDoneWhileSpeaking = true;
+      recognitionStarted = true;
+      done();
+    });
+  });
+
+  assert.equal(cancelCalled, true, 'Timeout recovery must call synth.cancel()');
+  assert.equal(onDoneWhileSpeaking, false, 'onDone/recognition must NOT start while synth.speaking is still true');
+  assert.equal(recognitionStarted, true, 'onDone/recognition must run once cancel completes');
+  const log = ctrl.getUtteranceLog();
+  assert.ok(log.some(e => e.text === 'timeout recovery'), 'Debug utterance log must record "timeout recovery"');
+
+  // Case 2: Normal utterance that fires onend must NEVER trigger timeout recovery
+  let cancelCalledNormal = false;
+  const mockSynthNormal = {
+    speaking: false,
+    pending: false,
+    getVoices: () => voices,
+    speak: (u) => { u.onend?.(); },
+    cancel: () => { cancelCalledNormal = true; }
+  };
+  const ctrlNormal = createSpeechSynthesisController({
+    getSynth: () => mockSynthNormal,
+    getUtteranceCtor: () => MockUtterancePinTest,
+    getTimeoutMs: () => 25
+  });
+  let normalDone = false;
+  ctrlNormal.speak('सामान्य सवाल', 'hi', () => { normalDone = true; });
+  await new Promise(r => setTimeout(r, 60));
+  assert.equal(normalDone, true, 'Normal utterance must complete');
+  assert.equal(cancelCalledNormal, false, 'Normal utterance must never trigger timeout cancel');
+  assert.equal(ctrlNormal.getUtteranceLog().some(e => e.text === 'timeout recovery'), false, 'Normal utterance must not log timeout recovery');
+});
+
 console.log('\n===============================================================');
 console.log(`   FRONTEND VOICE TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

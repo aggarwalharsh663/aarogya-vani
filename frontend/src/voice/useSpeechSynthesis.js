@@ -139,11 +139,15 @@ export function createSpeechSynthesisController({
   onTextFallbackChange,
   onVoicesLoaded,
   onDebugVoiceSwitch,   // (reason, oldURI, newURI) → debug only
-  onUtteranceLogged     // (voiceName, voiceURI, text) → debug panel last-5 log
+  onUtteranceLogged,    // (voiceName, voiceURI, text) → debug panel last-5 log
+  getTimeoutMs = (text) => Math.min(20000, Math.max(4000, text.length * 140)),
+  cancelPollMs = 25,
+  cancelMaxWaitMs = 500
 } = {}) {
   let activeUtterance = null;
   let currentUtteranceId = 0;
   let safetyTimer = null;
+  let recoveryTimer = null;
   let cancelVoicesWait = null;
 
   // Per-language pin map: lang → { voice, voiceURI, name, lang, localService }
@@ -162,6 +166,7 @@ export function createSpeechSynthesisController({
   const clearTimers = () => {
     currentUtteranceId += 1;
     if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+    if (recoveryTimer) { clearTimeout(recoveryTimer); recoveryTimer = null; }
     if (cancelVoicesWait) { cancelVoicesWait(); cancelVoicesWait = null; }
     if (activeUtterance) {
       activeUtterance.onend = null;
@@ -298,8 +303,51 @@ export function createSpeechSynthesisController({
       }
     };
 
-    const estimatedMs = Math.min(20000, Math.max(4000, text.length * 140));
-    safetyTimer = setTimeout(done, estimatedMs);
+    const handleSafetyTimeout = () => {
+      if (finished || !isCurrent()) return;
+      finished = true;
+      // (1) Invalidate utterance handlers and clear timers before canceling
+      clearTimers();
+      const recoveryToken = currentUtteranceId;
+
+      // Record event in ?debug=1 panel
+      logUtterance(pin.name, pin.voiceURI, 'timeout recovery');
+
+      // (2) Cancel any stuck speechSynthesis utterance
+      if (typeof synth.cancel === 'function') {
+        try { synth.cancel(); } catch {}
+      }
+
+      // (3) Wait until synth.speaking and synth.pending are false (bounded ~500 ms)
+      const finishRecovery = () => {
+        recoveryTimer = null;
+        if (recoveryToken === currentUtteranceId) resolve();
+      };
+
+      if (!synth.speaking && !synth.pending) {
+        finishRecovery();
+        return;
+      }
+
+      const deadline = Date.now() + cancelMaxWaitMs;
+      const pollCancel = () => {
+        if (recoveryToken !== currentUtteranceId) {
+          recoveryTimer = null;
+          return;
+        }
+        if ((!synth.speaking && !synth.pending) || Date.now() >= deadline) {
+          finishRecovery();
+          return;
+        }
+        recoveryTimer = setTimeout(pollCancel, cancelPollMs);
+        if (typeof recoveryTimer.unref === 'function') recoveryTimer.unref();
+      };
+      recoveryTimer = setTimeout(pollCancel, cancelPollMs);
+      if (typeof recoveryTimer.unref === 'function') recoveryTimer.unref();
+    };
+
+    const estimatedMs = getTimeoutMs(text);
+    safetyTimer = setTimeout(handleSafetyTimeout, estimatedMs);
     if (typeof safetyTimer.unref === 'function') safetyTimer.unref();
 
     try {
