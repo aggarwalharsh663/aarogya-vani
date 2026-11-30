@@ -125,7 +125,7 @@ router.get('/summaries/:id', verifyToken, requireRole(['doctor', 'admin']), asyn
         questionId: t.question_id,
         originalTranscript: decrypt(t.encrypted_patient_speech),
         canonicalSlots,
-        confidence: Number(t.confidence || 0.9),
+        confidence: Number(t.confidence ?? 0.9),
         isUrgent: Boolean(t.is_urgent),
         redFlagId: t.red_flag_id || null,
         createdAt: t.created_at

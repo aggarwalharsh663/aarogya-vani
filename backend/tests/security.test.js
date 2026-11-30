@@ -760,6 +760,58 @@ async function runSecurityTestSuite() {
     `(got real=${afterMigReal.body.tokenNumber}, sample=${afterMigSample.body.tokenNumber})`
   );
 
+  // ---------------------------------------------------------------------------
+  // 25. Preserve Stored Confidence of 0 (Nullish Coalescing ??)
+  // ---------------------------------------------------------------------------
+  const confSessionRes = await request(app)
+    .post('/api/sessions')
+    .set('Authorization', `Bearer ${nurseToken}`)
+    .send({ language: 'hi' });
+  const confSessionId = confSessionRes.body.sessionId;
+
+  await request(app)
+    .post(`/api/sessions/${confSessionId}/turn`)
+    .set('Authorization', `Bearer ${nurseToken}`)
+    .send({ text: 'सिर में दर्द है', confidence: 0, questionId: 'chiefComplaint' });
+
+  // Also insert a turn with null confidence directly to test default 0.9
+  await query(
+    `INSERT INTO turns (session_id, turn_index, question_id, question_text, encrypted_patient_speech, confidence, is_urgent, red_flag_id, encrypted_canonical_slots)
+     VALUES ($1, $2, $3, $4, $5, $6, FALSE, NULL, $7);`,
+    [confSessionId, 2, 'duration', 'Duration', encrypt('दो दिन'), null, encrypt(JSON.stringify({ duration: '2 days' }))]
+  );
+
+  const nurseConfTr = await request(app)
+    .get(`/api/sessions/${confSessionId}/transcript`)
+    .set('Authorization', `Bearer ${nurseToken}`);
+
+  await request(app)
+    .post(`/api/sessions/${confSessionId}/summary`)
+    .set('Authorization', `Bearer ${nurseToken}`)
+    .send({});
+  await request(app)
+    .post(`/api/sessions/${confSessionId}/confirm`)
+    .set('Authorization', `Bearer ${nurseToken}`)
+    .send({ confirmed: true });
+
+  const docConfRes = await request(app)
+    .get(`/api/doctor/summaries/${confSessionId}`)
+    .set('Authorization', `Bearer ${doctorToken}`);
+
+  const docTurn0 = docConfRes.body.turns?.find(t => t.turnIndex === 1);
+  const docTurnNull = docConfRes.body.turns?.find(t => t.turnIndex === 2);
+  const nurseTurn0 = nurseConfTr.body.turns?.find(t => t.turnIndex === 1);
+
+  reportTest(
+    nurseConfTr.status === 200 &&
+      docConfRes.status === 200 &&
+      nurseTurn0?.confidence === 0 &&
+      docTurn0?.confidence === 0 &&
+      docTurnNull?.confidence === 0.9,
+    'SEC-44: Stored confidence of 0 is preserved as 0 (not 0.9) while null/missing defaults to 0.9',
+    `(got nurse=${nurseTurn0?.confidence}, doc0=${docTurn0?.confidence}, docNull=${docTurnNull?.confidence})`
+  );
+
   originalConsoleLog('\n===============================================================');
   originalConsoleLog(` ALL SECURITY TESTS PASSED: ${passedTests} / ${totalTests} (100%)`);
   originalConsoleLog('===============================================================\n');

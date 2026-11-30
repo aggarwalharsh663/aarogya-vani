@@ -225,7 +225,7 @@ router.post('/:id/summary', verifyToken, checkSessionAccess, async (req, res) =>
         currentQuestionIndex: qIdx,
         extractedState,
         transcript: spoken,
-        confidence: row.confidence || 0.95
+        confidence: row.confidence ?? 0.95
       });
       if (turnRes && turnRes.extractedState) {
         extractedState = turnRes.extractedState;
@@ -375,7 +375,7 @@ router.get('/:id/transcript', verifyToken, requireRole(['nurse', 'admin']), chec
         questionId: row.question_id,
         originalTranscript: decrypt(row.encrypted_patient_speech),
         canonicalSlots,
-        confidence: Number(row.confidence || 0.9),
+        confidence: Number(row.confidence ?? 0.9),
         isUrgent: Boolean(row.is_urgent),
         redFlagId: row.red_flag_id || null,
         createdAt: row.created_at
