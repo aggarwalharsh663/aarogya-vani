@@ -446,6 +446,33 @@ test('VC-39: toCanonicalSlots maps "None reported"/"Not specified" to unknown (n
   assert.strictEqual(rf.hasRedFlag, true);
 });
 
+test('VC-40: medicinesTaken/existingIllnesses unknown labels show "not specified" (never "none") in renderSlotValue, renderSummary, and readback', () => {
+  // Unknown values -> Not specified / बताया नहीं / குறிப்பிடவில்லை
+  assert.strictEqual(renderSlotValue('medicinesTaken', undefined, 'en'), 'Not specified');
+  assert.strictEqual(renderSlotValue('medicinesTaken', undefined, 'hi'), 'बताया नहीं');
+  assert.strictEqual(renderSlotValue('medicinesTaken', undefined, 'ta'), 'குறிப்பிடவில்லை');
+  assert.strictEqual(renderSlotValue('existingIllnesses', undefined, 'en'), 'Not specified');
+  assert.strictEqual(renderSlotValue('existingIllnesses', undefined, 'hi'), 'बताया नहीं');
+  assert.strictEqual(renderSlotValue('existingIllnesses', undefined, 'ta'), 'குறிப்பிடவில்லை');
+
+  // Explicit 'none' -> negative labels
+  assert.strictEqual(renderSlotValue('medicinesTaken', 'none', 'en'), 'None taken');
+  assert.strictEqual(renderSlotValue('medicinesTaken', 'none', 'hi'), 'कोई दवा नहीं ली');
+  assert.strictEqual(renderSlotValue('medicinesTaken', 'none', 'ta'), 'மருந்து எதுவும் எடுக்கவில்லை');
+  assert.strictEqual(renderSlotValue('existingIllnesses', 'none', 'hi'), 'कोई नहीं');
+  assert.strictEqual(renderSlotValue('existingIllnesses', 'none', 'ta'), 'ஏதுமில்லை');
+
+  // Full flow where medicines were never asked: doctor summary shows Not specified, readback must NOT say "कोई दवा नहीं" / "மருந்து இல்லை"
+  const builtHi = buildSummary({ language: 'hi', extractedState: { chiefComplaint: 'Fever', duration: '2 days' } });
+  const renderedHi = renderSummary(builtHi.structuredSummary, 'hi');
+  assert.strictEqual(renderedHi.fields.medicinesTaken.value, 'बताया नहीं');
+  assert.strictEqual(renderedHi.fields.existingIllnesses.value, 'बताया नहीं');
+  assert.equal(builtHi.patientReadback.includes('कोई दवा नहीं'), false, `Readback must not claim no medicines when never asked: ${builtHi.patientReadback}`);
+
+  const builtTa = buildSummary({ language: 'ta', extractedState: { chiefComplaint: 'Fever', duration: '2 days' } });
+  assert.equal(builtTa.patientReadback.includes('மருந்து இல்லை'), false, `Tamil readback must not claim no medicines when never asked: ${builtTa.patientReadback}`);
+});
+
 console.log('\n===============================================================');
 console.log(` VOICE-CORE TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

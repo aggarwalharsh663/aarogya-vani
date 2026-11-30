@@ -113,7 +113,7 @@ function localizeLocation(bodyLocation, lang) {
 function localizeMedicines(medicinesTaken, lang) {
   const raw = cleanFragment(medicinesTaken);
   if (!raw || raw === 'None reported' || raw === 'Not specified') {
-    return lang === 'ta' ? 'மருந்து இல்லை' : 'कोई दवा नहीं';
+    return null;
   }
   if (/None taken/i.test(raw)) {
     return lang === 'ta' ? 'மருந்து எதுவும் எடுக்கவில்லை' : 'कोई दवा नहीं ली';
@@ -310,7 +310,8 @@ function renderSlotValue(slot, code, lang = 'en') {
       [/^none reported|not specified$/i, 'unknown']
     ],
     existingIllnesses: [
-      [/^none reported \(denied\)|none reported|not specified$/i, 'none']
+      [/^none reported \(denied\)$/i, 'none'],
+      [/^none reported|not specified$/i, 'unknown']
     ]
   };
 

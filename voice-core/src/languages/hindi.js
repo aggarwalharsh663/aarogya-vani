@@ -141,11 +141,11 @@ module.exports = {
     },
     medicinesTaken: {
       none: 'कोई दवा नहीं ली',
-      unknown: 'कोई दवा नहीं'
+      unknown: 'बताया नहीं'
     },
     existingIllnesses: {
       none: 'कोई नहीं',
-      unknown: 'कोई नहीं',
+      unknown: 'बताया नहीं',
       diabetes: 'शुगर (मधुमेह)',
       bp: 'बीपी (उच्च रक्तचाप)',
       asthma: 'सांस / दमा की बीमारी',

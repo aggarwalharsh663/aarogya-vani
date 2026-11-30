@@ -144,11 +144,11 @@ const hindi = {
     },
     medicinesTaken: {
       none: 'कोई दवा नहीं ली',
-      unknown: 'कोई दवा नहीं'
+      unknown: 'बताया नहीं'
     },
     existingIllnesses: {
       none: 'कोई नहीं',
-      unknown: 'कोई नहीं',
+      unknown: 'बताया नहीं',
       diabetes: 'शुगर (मधुमेह)',
       bp: 'बीपी (उच्च रक्तचाप)',
       asthma: 'सांस / दमा की बीमारी',
@@ -311,11 +311,11 @@ const tamil = {
     },
     medicinesTaken: {
       none: 'மருந்து எதுவும் எடுக்கவில்லை',
-      unknown: 'மருந்து இல்லை'
+      unknown: 'குறிப்பிடவில்லை'
     },
     existingIllnesses: {
       none: 'ஏதுமில்லை',
-      unknown: 'ஏதுமில்லை',
+      unknown: 'குறிப்பிடவில்லை',
       diabetes: 'சர்க்கரை நோய்',
       bp: 'இரத்த அழுத்தம் (BP)',
       asthma: 'ஆஸ்துமா / மூச்சுத் திணறல்',
@@ -429,11 +429,11 @@ const english = {
     },
     medicinesTaken: {
       none: 'None taken',
-      unknown: 'None reported'
+      unknown: 'Not specified'
     },
     existingIllnesses: {
       none: 'None reported',
-      unknown: 'None reported',
+      unknown: 'Not specified',
       diabetes: 'Diabetes',
       bp: 'High Blood Pressure (BP)',
       asthma: 'Asthma / Breathing difficulty',
@@ -1187,7 +1187,7 @@ function localizeLocation(bodyLocation, lang) {
 function localizeMedicines(medicinesTaken, lang) {
   const raw = cleanFragment(medicinesTaken);
   if (!raw || raw === 'None reported' || raw === 'Not specified') {
-    return lang === 'ta' ? 'மருந்து இல்லை' : 'कोई दवा नहीं';
+    return null;
   }
   if (/None taken/i.test(raw)) {
     return lang === 'ta' ? 'மருந்து எதுவும் எடுக்கவில்லை' : 'कोई दवा नहीं ली';
@@ -1384,7 +1384,8 @@ function renderSlotValue(slot, code, lang = 'en') {
       [/^none reported|not specified$/i, 'unknown']
     ],
     existingIllnesses: [
-      [/^none reported \(denied\)|none reported|not specified$/i, 'none']
+      [/^none reported \(denied\)$/i, 'none'],
+      [/^none reported|not specified$/i, 'unknown']
     ]
   };
 

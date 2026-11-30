@@ -92,11 +92,11 @@ module.exports = {
     },
     medicinesTaken: {
       none: 'None taken',
-      unknown: 'None reported'
+      unknown: 'Not specified'
     },
     existingIllnesses: {
       none: 'None reported',
-      unknown: 'None reported',
+      unknown: 'Not specified',
       diabetes: 'Diabetes',
       bp: 'High Blood Pressure (BP)',
       asthma: 'Asthma / Breathing difficulty',

@@ -141,11 +141,11 @@ module.exports = {
     },
     medicinesTaken: {
       none: 'மருந்து எதுவும் எடுக்கவில்லை',
-      unknown: 'மருந்து இல்லை'
+      unknown: 'குறிப்பிடவில்லை'
     },
     existingIllnesses: {
       none: 'ஏதுமில்லை',
-      unknown: 'ஏதுமில்லை',
+      unknown: 'குறிப்பிடவில்லை',
       diabetes: 'சர்க்கரை நோய்',
       bp: 'இரத்த அழுத்தம் (BP)',
       asthma: 'ஆஸ்துமா / மூச்சுத் திணறல்',
