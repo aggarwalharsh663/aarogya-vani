@@ -837,6 +837,54 @@ await runTest('VHOOK-27: normaliseLang preserves explicit regions and selectVoic
   assert.equal(selectVoiceForLanguage([vFJ, vUnderscore], 'hi').voiceURI, 'u-hi-in', 'hi_in must normalise to hi-IN and beat hi-FJ');
 });
 
+await runTest('VHOOK-28: disappearing pinned voice with no replacement deletes pin, sets hasVoice=false and enables textFallback; with replacement re-pins once; reorder keeps pin', async () => {
+  const v1 = { name: 'Google हिन्दी', lang: 'hi-IN', voiceURI: 'uri-hi-1', localService: false };
+  const v2 = { name: 'Microsoft Hemant', lang: 'hi-IN', voiceURI: 'uri-hi-2', localService: true };
+  let voices = [v1, v2];
+  let fallbackVal = null;
+  const debugSwitches = [];
+
+  const mockSynth = {
+    speaking: false,
+    pending: false,
+    getVoices: () => voices,
+    cancel: () => {},
+    speak: (u) => { u.onend?.(); }
+  };
+
+  const ctrl = createSpeechSynthesisController({
+    getSynth: () => mockSynth,
+    getUtteranceCtor: () => MockUtterancePinTest,
+    onTextFallbackChange: (val) => { fallbackVal = val; },
+    onDebugVoiceSwitch: (reason, oldURI, newURI) => { debugSwitches.push({ reason, oldURI, newURI }); }
+  });
+
+  // Initial pin -> v2 (localService + Microsoft Hemant)
+  const initialPin = ctrl.pinVoiceForLanguage('hi');
+  assert.equal(initialPin.voiceURI, 'uri-hi-2');
+
+  // 1. Reordering voice list alone never changes a valid pin
+  voices = [v1, v2];
+  ctrl.handleVoicesChanged();
+  assert.equal(ctrl.getPinnedInfo('hi').voiceURI, 'uri-hi-2', 'Reordering must not change valid pin');
+  assert.equal(debugSwitches.length, 0, 'Reordering must not log a debug voice switch');
+
+  // 2. Pinned voice removed WITH a replacement -> re-pins once to v1 and notes it in debug panel
+  voices = [v1];
+  ctrl.handleVoicesChanged();
+  assert.equal(ctrl.getPinnedInfo('hi').voiceURI, 'uri-hi-1', 'Must re-pin to remaining replacement');
+  assert.equal(debugSwitches.length, 1, 'Must log debug voice switch once');
+
+  // 3. Pinned voice removed with NO replacement -> deletes pin, hasVoice=false, textFallback truthy
+  voices = [{ name: 'Google US English', lang: 'en-US', voiceURI: 'uri-en', localService: false }];
+  ctrl.handleVoicesChanged();
+  assert.equal(ctrl.getPinnedInfo('hi'), null, 'Pin must be deleted when no replacement exists');
+  assert.ok(Boolean(fallbackVal), 'textFallback must be enabled when no replacement exists');
+  const res = ctrl.speak('नमस्ते', 'hi', () => {});
+  assert.equal(res.hasVoice, false, 'hasVoice must be false when no replacement exists');
+  assert.ok(Boolean(res.textFallback), 'speak() must return truthy textFallback when no replacement exists');
+});
+
 console.log('\n===============================================================');
 console.log(`   FRONTEND VOICE TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

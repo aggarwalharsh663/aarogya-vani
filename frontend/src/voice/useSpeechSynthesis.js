@@ -224,6 +224,12 @@ export function createSpeechSynthesisController({
         }
         return newPin;
       }
+      // No replacement exists: delete stale pin and enable text-only fallback
+      delete pinnedVoices[language];
+      if (typeof onTextFallbackChange === 'function') onTextFallbackChange(true);
+      if (typeof onDebugVoiceSwitch === 'function') {
+        onDebugVoiceSwitch('voice-disappeared-none', existing.voiceURI, null);
+      }
       return null;
     }
 
@@ -264,6 +270,13 @@ export function createSpeechSynthesisController({
           };
           if (typeof onDebugVoiceSwitch === 'function') {
             onDebugVoiceSwitch('voiceschanged-disappeared', oldURI, pinnedVoices[lang].voiceURI);
+          }
+        } else {
+          // No replacement exists: delete stale pin and enable text-only fallback
+          delete pinnedVoices[lang];
+          if (typeof onTextFallbackChange === 'function') onTextFallbackChange(true);
+          if (typeof onDebugVoiceSwitch === 'function') {
+            onDebugVoiceSwitch('voiceschanged-disappeared-none', pin.voiceURI, null);
           }
         }
       }
@@ -520,6 +533,10 @@ export function useSpeechSynthesis(language = 'hi') {
       const count = countVoicesForLanguage(voices, language);
       setVoicesForLangCount(count);
       setHasVoice(count > 0);
+      setSelectedVoiceName(null);
+      setSelectedVoiceURI(null);
+      setSelectedVoiceLang(null);
+      setSelectedVoiceLocal(null);
     }
   }, [language]);
 
