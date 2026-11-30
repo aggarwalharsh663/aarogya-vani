@@ -421,6 +421,31 @@ test('VC-38: renderSummary renders labels and values across en, hi, and ta', () 
   assert.strictEqual(ta.fields.bodyLocation.value, 'தலை');
 });
 
+test('VC-39: toCanonicalSlots maps "None reported"/"Not specified" to unknown (never yes), "Reported" to yes, "Denied" to no, and preserves red-flag real symptoms', () => {
+  const { toCanonicalSlots } = require('../src');
+
+  const unanswered = toCanonicalSlots({ fever: 'None reported', vomiting: 'Not specified' });
+  assert.strictEqual(unanswered.fever, 'unknown');
+  assert.strictEqual(unanswered.vomiting, 'unknown');
+  assert.notStrictEqual(unanswered.fever, 'yes');
+  assert.notStrictEqual(unanswered.vomiting, 'yes');
+
+  const affirmative = toCanonicalSlots({ fever: 'Reported', vomiting: 'Reported' });
+  assert.strictEqual(affirmative.fever, 'yes');
+  assert.strictEqual(affirmative.vomiting, 'yes');
+
+  const denied = toCanonicalSlots({ fever: 'None reported (Denied)', vomiting: 'None reported (Denied)' });
+  assert.strictEqual(denied.fever, 'no');
+  assert.strictEqual(denied.vomiting, 'no');
+
+  // Real symptom + red-flag regression
+  const realSlots = extractCanonicalSlots('bukhar hai aur ulti ho rahi hai', 'hi');
+  assert.strictEqual(realSlots.fever, 'yes');
+  assert.strictEqual(realSlots.vomiting, 'yes');
+  const rf = detectRedFlags('seene me dard aur pasina aa raha hai', 'hi');
+  assert.strictEqual(rf.hasRedFlag, true);
+});
+
 console.log('\n===============================================================');
 console.log(` VOICE-CORE TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

@@ -788,30 +788,36 @@ function toCanonicalSlots(slots = {}) {
   }
 
   if (slots.fever) {
-    const f = String(slots.fever);
+    const f = String(slots.fever).trim();
     if (/Denied/i.test(f)) canonical.fever = 'no';
+    else if (/^(None reported|Not specified)$/i.test(f)) canonical.fever = 'unknown';
     else if (/High fever with chills/i.test(f)) canonical.fever = 'high_chills';
     else if (/Fever with chills/i.test(f)) canonical.fever = 'chills';
     else if (/High fever/i.test(f)) canonical.fever = 'high';
-    else if (/Reported/i.test(f)) canonical.fever = 'yes';
+    else if (/^Reported$/i.test(f)) canonical.fever = 'yes';
     else canonical.fever = f;
   }
 
   if (slots.vomiting) {
-    const v = String(slots.vomiting);
+    const v = String(slots.vomiting).trim();
     if (/Denied/i.test(v)) canonical.vomiting = 'no';
-    else if (/Reported/i.test(v)) canonical.vomiting = 'yes';
+    else if (/^(None reported|Not specified)$/i.test(v)) canonical.vomiting = 'unknown';
+    else if (/^Reported$/i.test(v)) canonical.vomiting = 'yes';
     else canonical.vomiting = v;
   }
 
   if (slots.medicinesTaken) {
-    canonical.medicinesTaken = /None taken/i.test(slots.medicinesTaken) ? 'none' : slots.medicinesTaken;
+    const m = String(slots.medicinesTaken).trim();
+    if (/None taken/i.test(m)) canonical.medicinesTaken = 'none';
+    else if (/^(None reported|Not specified)$/i.test(m)) canonical.medicinesTaken = 'unknown';
+    else canonical.medicinesTaken = m;
   }
 
   if (slots.existingIllnesses) {
-    canonical.existingIllnesses = /Denied|None reported/i.test(slots.existingIllnesses)
-      ? 'none'
-      : slots.existingIllnesses;
+    const e = String(slots.existingIllnesses).trim();
+    if (/Denied/i.test(e)) canonical.existingIllnesses = 'none';
+    else if (/^(None reported|Not specified)$/i.test(e)) canonical.existingIllnesses = 'unknown';
+    else canonical.existingIllnesses = e;
   }
 
   return canonical;
