@@ -142,6 +142,7 @@ export function createSpeechSynthesisController({
   onUtteranceLogged     // (voiceName, voiceURI, text) → debug panel last-5 log
 } = {}) {
   let activeUtterance = null;
+  let currentUtteranceId = 0;
   let safetyTimer = null;
   let cancelVoicesWait = null;
 
@@ -159,9 +160,14 @@ export function createSpeechSynthesisController({
   };
 
   const clearTimers = () => {
+    currentUtteranceId += 1;
     if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
     if (cancelVoicesWait) { cancelVoicesWait(); cancelVoicesWait = null; }
-    activeUtterance = null;
+    if (activeUtterance) {
+      activeUtterance.onend = null;
+      activeUtterance.onerror = null;
+      activeUtterance = null;
+    }
   };
 
   const getSynthVoices = () => {
@@ -257,6 +263,7 @@ export function createSpeechSynthesisController({
     if (!synth || !UtteranceCtor) { reject(new Error('no-synth')); return; }
 
     const utterance = new UtteranceCtor(text);
+    const utteranceId = ++currentUtteranceId;
     activeUtterance = utterance;
 
     // Always set BOTH voice and lang (req 3)
@@ -267,20 +274,27 @@ export function createSpeechSynthesisController({
     logUtterance(pin.name, pin.voiceURI, text);
 
     let finished = false;
+    const isCurrent = () => utteranceId === currentUtteranceId;
     const done = () => {
-      if (!finished) { finished = true; clearTimers(); resolve(); }
+      if (!finished && isCurrent()) { finished = true; clearTimers(); resolve(); }
     };
 
     utterance.onend = done;
     utterance.onerror = (evt) => {
-      if (finished) return;
+      if (finished || !isCurrent()) return;
       finished = true;
       clearTimers();
+      const errCode = evt?.error;
+      // Intentional cancellation/interruption must never retry
+      if (errCode === 'canceled' || errCode === 'interrupted') {
+        resolve();
+        return;
+      }
       if (retryCount === 0) {
         // Retry once with the same voice (req 6)
         _speakUtterance(text, pin, targetLang, 1, resolve, reject);
       } else {
-        reject(new Error(`tts-error:${evt?.error || 'unknown'}`));
+        reject(new Error(`tts-error:${errCode || 'unknown'}`));
       }
     };
 

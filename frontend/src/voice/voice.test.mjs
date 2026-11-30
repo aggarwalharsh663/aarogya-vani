@@ -658,6 +658,80 @@ await runTest('VHOOK-24: sanitizeTtsText strips English Nurse text and translite
   assert.equal(sanitizeTtsText('உங்கள் BP அதிகமாக உள்ளதா?', 'ta'), 'உங்கள் பிபி அதிகமாக உள்ளதா?');
 });
 
+await runTest('VHOOK-25: stop() during speech invalidates utterance before cancel, does not retry/call onDone/start recognition, and allows new utterances after', async () => {
+  const voices = [
+    { name: 'Google हिन्दी', lang: 'hi-IN', voiceURI: 'Google हिन्दी', localService: false }
+  ];
+  let currentUtterance = null;
+  let speakCount = 0;
+  let speakingState = false;
+  let recognitionStarted = 0;
+  let onDoneCalls = 0;
+
+  const mockSynth = {
+    speaking: false,
+    pending: false,
+    getVoices: () => voices,
+    speak: (u) => {
+      speakCount += 1;
+      currentUtterance = u;
+      mockSynth.speaking = true;
+    },
+    cancel: () => {
+      const u = currentUtterance;
+      mockSynth.speaking = false;
+      currentUtterance = null;
+      // Simulate Chrome firing onerror('canceled') when synth.cancel() is called
+      if (u && typeof u.onerror === 'function') {
+        u.onerror({ error: 'canceled' });
+      }
+    }
+  };
+
+  const ctrl = createSpeechSynthesisController({
+    getSynth: () => mockSynth,
+    getUtteranceCtor: () => MockUtterancePinTest,
+    onSpeakingChange: (val) => { speakingState = val; }
+  });
+
+  // 1. Start speaking, then call stop() before it finishes
+  ctrl.speak('नमस्ते', 'hi', () => {
+    onDoneCalls += 1;
+    recognitionStarted += 1;
+  });
+  assert.equal(speakCount, 1, 'Initial speak should queue 1 utterance');
+  assert.equal(speakingState, true, 'Should be speaking');
+
+  ctrl.stop();
+  assert.equal(speakCount, 1, 'stop() must NOT trigger retry');
+  assert.equal(onDoneCalls, 0, 'stop() must NOT call onDone');
+  assert.equal(recognitionStarted, 0, 'stop() must NOT start recognition');
+  assert.equal(speakingState, false, 'stop() must set speaking to false');
+
+  // 2. Also verify 'interrupted' error is treated as intentional (never retried)
+  let interruptedDoneCalls = 0;
+  mockSynth.speak = (u) => {
+    speakCount += 1;
+    currentUtterance = u;
+  };
+  ctrl.speak('दूसरा सवाल', 'hi', () => { interruptedDoneCalls += 1; });
+  assert.equal(speakCount, 2, 'New utterance after stop() must work');
+  currentUtterance.onerror({ error: 'interrupted' });
+  assert.equal(speakCount, 2, 'interrupted error must NOT trigger retry');
+  assert.equal(interruptedDoneCalls, 1, 'interrupted utterance should resolve cleanly without retry');
+
+  // 3. Normal utterance after stop() completes normally
+  let normalDoneCalls = 0;
+  mockSynth.speak = (u) => {
+    speakCount += 1;
+    currentUtterance = u;
+    u.onend?.();
+  };
+  ctrl.speak('तीसरा सवाल', 'hi', () => { normalDoneCalls += 1; });
+  assert.equal(speakCount, 3, 'Normal utterance after stop() must speak');
+  assert.equal(normalDoneCalls, 1, 'Normal utterance must call onDone once');
+});
+
 console.log('\n===============================================================');
 console.log(`   FRONTEND VOICE TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');
