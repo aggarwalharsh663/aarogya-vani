@@ -11,7 +11,7 @@ import {
   COLORS,
   TYPE_SCALE
 } from './index.js';
-import { LandingScreen } from '../screens/LandingScreen.jsx';
+import { LandingScreen, createLandingLaunchGuard } from '../screens/LandingScreen.jsx';
 import { NurseScreen } from '../screens/NurseScreen.jsx';
 import { PatientVoiceScreen, createTurnSyncManager } from '../screens/PatientVoiceScreen.jsx';
 import { DoctorScreen } from '../screens/DoctorScreen.jsx';
@@ -480,6 +480,63 @@ await (async () => {
   if (localPassed) {
     passed += 1;
     console.log(`  ✓ PASS [${total}]: UI-21: Server token preserved on recordConsent failure with retryConsent; createSession failure uses offline fallback`);
+  }
+})();
+
+await (async () => {
+  let localPassed = false;
+  total += 1;
+  try {
+    // UI-22: LandingScreen launch guard ignores stale earlier sample/demo click, ignores post-unmount resolution, and allows single click
+    assert.equal(typeof createLandingLaunchGuard, 'function', 'createLandingLaunchGuard must be exported from LandingScreen');
+
+    // Case 1: Click Sample patient then Urgent sample while login is slow -> only Urgent sample navigates
+    const resolvers = [];
+    const navigatedSamples = [];
+    let loadingStates = [];
+    const guard1 = createLandingLaunchGuard({
+      loginFn: () => new Promise((r) => { resolvers.push(r); }),
+      onSelectSamplePatient: (k) => navigatedSamples.push(k),
+      onLoadingChange: (v) => loadingStates.push(v)
+    });
+
+    const p1 = guard1.launchSample('hindiFever');
+    const p2 = guard1.launchSample('tamilEmergency');
+    assert.equal(loadingStates[0], true, 'Should enter loading state');
+    resolvers[0]();
+    resolvers[1]();
+    await Promise.all([p1, p2]);
+    assert.deepEqual(navigatedSamples, ['tamilEmergency'], 'Only the second click (tamilEmergency) may navigate');
+
+    // Case 2: Unmount during slow login -> does nothing
+    let resolveUnmount;
+    const navigatedUnmount = [];
+    const guard2 = createLandingLaunchGuard({
+      loginFn: () => new Promise((r) => { resolveUnmount = r; }),
+      onSelectSamplePatient: (k) => navigatedUnmount.push(k)
+    });
+    const p3 = guard2.launchSample('hindiFever');
+    guard2.unmount();
+    resolveUnmount();
+    await p3;
+    assert.equal(navigatedUnmount.length, 0, 'Unmounted launch must not navigate');
+
+    // Case 3: Normal single click works
+    const demos = [];
+    const guard3 = createLandingLaunchGuard({
+      loginFn: async () => {},
+      onStartDemo: (role, lang) => demos.push({ role, lang })
+    });
+    await guard3.launchDemo('nurse', 'hi');
+    assert.deepEqual(demos, [{ role: 'nurse', lang: 'hi' }], 'Normal single click must navigate');
+
+    localPassed = true;
+  } catch (err) {
+    console.log(`  ✗ FAIL [${total}]: UI-22: LandingScreen launch guard prevents stale sample overwrite and post-unmount navigation\n    -> ${err.message}`);
+  }
+  if (localPassed) {
+    passed += 1;
+    console.log(`  ✓ PASS [${total}]: UI-22: LandingScreen launch guard prevents stale sample overwrite and post-unmount navigation`);
   }
 })();
 

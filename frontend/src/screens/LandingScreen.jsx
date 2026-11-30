@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Button, KeyButton, StatusBanner, MicOrb3D, COLORS, RADIUS, TYPE_SCALE } from '../ui';
 import { UnsupportedBrowserScreen } from './UnsupportedBrowserScreen';
 import { LoginScreen } from './LoginScreen';
@@ -18,6 +18,57 @@ const RIGHT_WALL_WORDS = [
   { text: 'नमस्ते', size: 'clamp(1.65rem, 2.6vw, 2.55rem)', rot: '-4deg' }
 ];
 
+export function createLandingLaunchGuard({
+  loginFn = demoLogin,
+  onStartDemo,
+  onSelectSamplePatient,
+  onLoadingChange,
+  onError
+} = {}) {
+  let launchId = 0;
+  let mounted = true;
+
+  const isCurrent = (id) => mounted && id === launchId;
+
+  const launchDemo = async (role = 'nurse', lang = null) => {
+    const id = ++launchId;
+    onError?.(null);
+    onLoadingChange?.(true);
+    try {
+      await loginFn();
+    } catch (err) {
+      if (!isCurrent(id)) return;
+      if (err?.status === 403) {
+        onError?.('Demo mode is disabled on the server. Please use Staff sign in.');
+        onLoadingChange?.(false);
+        return;
+      }
+    }
+    if (!isCurrent(id)) return;
+    onLoadingChange?.(false);
+    onStartDemo?.(role, lang);
+  };
+
+  const launchSample = async (sampleKey) => {
+    const id = ++launchId;
+    onError?.(null);
+    onLoadingChange?.(true);
+    try {
+      await loginFn();
+    } catch {}
+    if (!isCurrent(id)) return;
+    onLoadingChange?.(false);
+    onSelectSamplePatient?.(sampleKey);
+  };
+
+  const unmount = () => {
+    mounted = false;
+    launchId += 1;
+  };
+
+  return { launchDemo, launchSample, unmount };
+}
+
 export function LandingScreen({
   onStartDemo,
   onSelectSamplePatient,
@@ -30,6 +81,19 @@ export function LandingScreen({
   const [showAbout, setShowAbout] = useState(false);
   const [isLoadingDemo, setIsLoadingDemo] = useState(false);
   const [demoError, setDemoError] = useState(null);
+  const launchGuardRef = useRef(null);
+  if (!launchGuardRef.current) {
+    launchGuardRef.current = createLandingLaunchGuard({
+      onStartDemo: (role, lang) => onStartDemo?.(role, lang),
+      onSelectSamplePatient: (key) => onSelectSamplePatient?.(key),
+      onLoadingChange: (loading) => setIsLoadingDemo(loading),
+      onError: (err) => setDemoError(err)
+    });
+  }
+
+  useEffect(() => () => {
+    launchGuardRef.current?.unmount();
+  }, []);
 
   useEffect(() => {
     const SpeechRecognition = typeof window !== 'undefined'
@@ -40,21 +104,8 @@ export function LandingScreen({
     }
   }, []);
 
-  const launchDemo = async (role = 'nurse', lang = null) => {
-    setDemoError(null);
-    setIsLoadingDemo(true);
-    try {
-      await demoLogin();
-    } catch (err) {
-      if (err?.status === 403) {
-        setDemoError('Demo mode is disabled on the server. Please use Staff sign in.');
-        setIsLoadingDemo(false);
-        return;
-      }
-    }
-    setIsLoadingDemo(false);
-    onStartDemo?.(role, lang);
-  };
+  const launchDemo = (role = 'nurse', lang = null) => launchGuardRef.current.launchDemo(role, lang);
+  const launchSample = (sampleKey) => launchGuardRef.current.launchSample(sampleKey);
 
   if (showLogin) {
     return (
@@ -201,7 +252,7 @@ export function LandingScreen({
           showLiteToggle={false}
           liteMode={liteMode}
           onToggleLiteMode={onToggleLiteMode}
-          onClick={() => launchDemo('nurse', 'hi')}
+          onClick={() => { if (!isLoadingDemo) launchDemo('nurse', 'hi'); }}
           heightStyle="clamp(250px, 43vh, 344px)"
           label=""
           ariaLabel="आरोग्य वाणी · Aarogya Vani — Speak in Hindi or Tamil"
@@ -243,7 +294,7 @@ export function LandingScreen({
             fontSize="1.85rem"
             subLabel="बोलकर शुरू करें"
             disabled={isLoadingDemo}
-            onClick={() => launchDemo('nurse', 'hi')}
+            onClick={() => { if (!isLoadingDemo) launchDemo('nurse', 'hi'); }}
           >
             हिन्दी
           </KeyButton>
@@ -269,7 +320,7 @@ export function LandingScreen({
           disabled={isLoadingDemo}
           onClick={() => launchDemo('nurse')}
         >
-          {isLoadingDemo ? 'Starting Demo...' : 'Try the demo'}
+          {isLoadingDemo ? 'Starting...' : 'Try the demo'}
         </Button>
 
         {/* Small Clearly Secondary Sample Row */}
@@ -277,22 +328,18 @@ export function LandingScreen({
           <Button
             variant="secondary"
             size="lg"
-            onClick={async () => {
-              try { await demoLogin(); } catch {}
-              onSelectSamplePatient?.('hindiFever');
-            }}
+            disabled={isLoadingDemo}
+            onClick={() => launchSample('hindiFever')}
           >
-            Sample patient
+            {isLoadingDemo ? 'Starting...' : 'Sample patient'}
           </Button>
           <Button
             variant="danger"
             size="lg"
-            onClick={async () => {
-              try { await demoLogin(); } catch {}
-              onSelectSamplePatient?.('tamilEmergency');
-            }}
+            disabled={isLoadingDemo}
+            onClick={() => launchSample('tamilEmergency')}
           >
-            Urgent sample
+            {isLoadingDemo ? 'Starting...' : 'Urgent sample'}
           </Button>
         </div>
 
