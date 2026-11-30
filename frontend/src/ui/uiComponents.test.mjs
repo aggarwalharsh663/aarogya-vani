@@ -411,6 +411,78 @@ await (async () => {
   }
 })();
 
+await (async () => {
+  let localPassed = false;
+  total += 1;
+  try {
+    // UI-21: createSession ok + recordConsent fails keeps server token, allows retryConsent without creating 2nd session; createSession fails uses offline fallback
+    let sessionCalls = 0;
+    let consentCalls = 0;
+    let consentShouldFail = true;
+    let currentToken = null;
+    let offlineLabelled = false;
+    let consentErrMsg = null;
+
+    const mgr1 = createTurnSyncManager({
+      isSample: false,
+      getAuthToken: () => 'jwt-1',
+      isOnline: () => true,
+      createSession: async () => {
+        sessionCalls += 1;
+        return { sessionId: `ses-${sessionCalls}`, tokenNumber: 'A-777' };
+      },
+      recordConsent: async () => {
+        consentCalls += 1;
+        if (consentShouldFail) throw new Error('consent 500');
+      },
+      onTokenAssigned: (tok) => { currentToken = tok; offlineLabelled = false; },
+      onFallbackToken: () => { currentToken = currentToken || 'A-999'; offlineLabelled = true; },
+      onConsentError: (msg) => { consentErrMsg = msg; }
+    });
+
+    await mgr1.startSetup('hi');
+    assert.equal(sessionCalls, 1, 'createSession called once');
+    assert.equal(consentCalls, 1, 'recordConsent called once');
+    assert.equal(currentToken, 'A-777', 'Server-issued token must not be overwritten when recordConsent fails');
+    assert.equal(offlineLabelled, false, 'Server token must not be labelled offline');
+    assert.ok(Boolean(consentErrMsg), 'Consent error must be surfaced to the nurse');
+    assert.equal(typeof mgr1.retryConsent, 'function', 'retryConsent must be exposed');
+
+    // Retry consent only — must NOT create a second session
+    consentShouldFail = false;
+    await mgr1.retryConsent();
+    assert.equal(sessionCalls, 1, 'retryConsent must NOT create a second session');
+    assert.equal(consentCalls, 2, 'retryConsent must call recordConsent again');
+    assert.equal(consentErrMsg, null, 'Consent error must clear after successful retry');
+    assert.equal(currentToken, 'A-777', 'Server token stays A-777');
+
+    // Case 2: createSession itself fails -> offline fallback is used and labelled offline
+    let fallbackTok = null;
+    let isOfflineTok = false;
+    const mgr2 = createTurnSyncManager({
+      isSample: false,
+      getAuthToken: () => 'jwt-2',
+      isOnline: () => true,
+      createSession: async () => { throw new Error('network error'); },
+      recordConsent: async () => {},
+      onTokenAssigned: (tok) => { fallbackTok = tok; isOfflineTok = false; },
+      onFallbackToken: () => { fallbackTok = 'A-999'; isOfflineTok = true; },
+      onSetupFailed: () => {}
+    });
+    await mgr2.startSetup('hi');
+    assert.equal(fallbackTok, 'A-999', 'Fallback token must be used when createSession fails');
+    assert.equal(isOfflineTok, true, 'Fallback token must be labelled offline');
+
+    localPassed = true;
+  } catch (err) {
+    console.log(`  ✗ FAIL [${total}]: UI-21: Server token preserved on recordConsent failure with retryConsent; createSession failure uses offline fallback\n    -> ${err.message}`);
+  }
+  if (localPassed) {
+    passed += 1;
+    console.log(`  ✓ PASS [${total}]: UI-21: Server token preserved on recordConsent failure with retryConsent; createSession failure uses offline fallback`);
+  }
+})();
+
 console.log('\n===============================================================');
 console.log(` FRONTEND UI TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

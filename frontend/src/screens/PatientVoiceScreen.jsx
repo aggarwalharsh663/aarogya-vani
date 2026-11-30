@@ -279,9 +279,11 @@ export function createTurnSyncManager({
   submitVoiceTurn: submitVoiceTurnFn = submitVoiceTurn,
   onTokenAssigned,
   onFallbackToken,
-  onSetupFailed
+  onSetupFailed,
+  onConsentError
 } = {}) {
   let internalSessionId = null;
+  let serverToken = null;
   const getSessionId = externalGetSessionId || (() => internalSessionId);
   const setSessionId = externalSetSessionId || ((id) => { internalSessionId = id; });
   let flushPromise = null;
@@ -333,8 +335,9 @@ export function createTurnSyncManager({
 
   const startSetup = async (language) => {
     onSetupFailed?.(false);
+    onConsentError?.(null);
     if (!isOnline()) {
-      onFallbackToken?.();
+      if (!serverToken) onFallbackToken?.();
       return;
     }
     try {
@@ -345,21 +348,43 @@ export function createTurnSyncManager({
       }
       if (!token) {
         onSetupFailed?.(true);
-        onFallbackToken?.();
+        if (!serverToken) onFallbackToken?.();
         return;
       }
       if (!getSessionId()) {
         const created = await createSessionFn(language, Boolean(isSample));
+        serverToken = created.tokenNumber;
         setSessionId(created.sessionId);
         onTokenAssigned?.(created.tokenNumber);
       }
+    } catch {
+      onSetupFailed?.(true);
+      if (!serverToken) onFallbackToken?.();
+      return;
+    }
+
+    try {
       await recordConsentFn(getSessionId(), true);
+      onConsentError?.(null);
       if (!isSample) {
         await flush();
       }
-    } catch {
-      onSetupFailed?.(true);
-      onFallbackToken?.();
+    } catch (err) {
+      onConsentError?.(err?.message || 'Consent sync failed');
+    }
+  };
+
+  const retryConsent = async () => {
+    const sid = getSessionId();
+    if (!sid) return;
+    try {
+      await recordConsentFn(sid, true);
+      onConsentError?.(null);
+      if (!isSample) {
+        await flush();
+      }
+    } catch (err) {
+      onConsentError?.(err?.message || 'Consent sync failed');
     }
   };
 
@@ -367,6 +392,7 @@ export function createTurnSyncManager({
     handleTurn,
     flush,
     startSetup,
+    retryConsent,
     getPendingCount: () => pendingQueue.length
   };
 }
@@ -387,8 +413,11 @@ export function PatientVoiceScreen({
   const [typedInput, setTypedInput] = useState('');
   const [nurseUnlocked, setNurseUnlocked] = useState(false);
   const [setupFailed, setSetupFailed] = useState(false);
+  const [consentError, setConsentError] = useState(null);
+  const [isOfflineToken, setIsOfflineToken] = useState(false);
   const [holdingLock, setHoldingLock] = useState(false);
   const [assignedToken, setAssignedToken] = useState(sessionMeta?.tokenNumber || null);
+  const serverTokenRef = useRef(sessionMeta?.tokenNumber || null);
   const sessionIdRef = useRef(sessionMeta?.sessionId || null);
   const pendingTurnsRef = useRef([]);
   const recordedTurnsRef = useRef([]);
@@ -434,11 +463,18 @@ export function PatientVoiceScreen({
       getSessionId: () => sessionIdRef.current,
       setSessionId: (id) => { sessionIdRef.current = id; },
       pendingQueue: pendingTurnsRef.current,
-      onTokenAssigned: (tok) => setAssignedToken(tok),
+      onTokenAssigned: (tok) => {
+        serverTokenRef.current = tok;
+        setIsOfflineToken(false);
+        setAssignedToken(tok);
+      },
       onFallbackToken: () => {
+        if (serverTokenRef.current) return;
+        setIsOfflineToken(true);
         setAssignedToken((prev) => prev || `${isSample ? 'S' : 'A'}-${Math.floor(200 + (Date.now() % 799))}`);
       },
-      onSetupFailed: (failed) => setSetupFailed(failed)
+      onSetupFailed: (failed) => setSetupFailed(failed),
+      onConsentError: (err) => setConsentError(err)
     });
   }
 
@@ -626,7 +662,7 @@ export function PatientVoiceScreen({
               marginBottom: '1rem'
             }}
           >
-            #{assignedToken}
+            #{assignedToken}{isOfflineToken ? ' (OFFLINE)' : ''}
           </div>
 
           <h1 style={{ fontSize: 'clamp(2.1rem, 7vw, 2.9rem)', fontWeight: '800', lineHeight: 1.2, margin: '0 0 1rem 0' }}>
@@ -717,7 +753,7 @@ export function PatientVoiceScreen({
                 fontWeight: '800'
               }}
             >
-              #{assignedToken}
+              #{assignedToken}{isOfflineToken ? ' (OFFLINE)' : ''}
             </span>
             {isSample && (
               <span
@@ -924,7 +960,7 @@ export function PatientVoiceScreen({
                   {copy.thankTokenLabel}
                 </div>
                 <div style={{ fontSize: '3rem', fontWeight: '800', color: COLORS.ink, marginTop: '0.2rem' }}>
-                  #{assignedToken}
+                  #{assignedToken}{isOfflineToken ? ' (OFFLINE)' : ''}
                 </div>
               </div>
               <p style={{ fontSize: '1.25rem', fontWeight: '600', color: COLORS.ink, lineHeight: 1.5, margin: 0 }}>
@@ -1086,6 +1122,17 @@ export function PatientVoiceScreen({
               <Button variant="primary" size="lg" fullWidth={true} onClick={() => start('hindiFever')}>
                 Try a sample patient
               </Button>
+            )}
+
+            {consentError && (
+              <div role="alert" style={{ padding: '0.65rem 0.75rem', borderRadius: RADIUS, backgroundColor: '#FFF5F0', border: `2px solid ${COLORS.urgent}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '0.88rem', fontWeight: '700', color: COLORS.urgent }}>
+                  Consent sync error: {consentError}
+                </span>
+                <Button variant="secondary" size="sm" onClick={() => turnSyncRef.current.retryConsent()}>
+                  Retry consent
+                </Button>
+              </div>
             )}
 
             {showTypingControls && (
