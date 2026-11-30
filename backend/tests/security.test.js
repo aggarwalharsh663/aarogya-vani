@@ -812,6 +812,50 @@ async function runSecurityTestSuite() {
     `(got nurse=${nurseTurn0?.confidence}, doc0=${docTurn0?.confidence}, docNull=${docTurnNull?.confidence})`
   );
 
+  // ---------------------------------------------------------------------------
+  // 26. voiceCoreAdapter Fallback buildSummary Preserves isSample
+  // ---------------------------------------------------------------------------
+  const Module = require('module');
+  const adapterPath = require.resolve('../src/utils/voiceCoreAdapter');
+  delete require.cache[adapterPath];
+  const origLoad = Module._load;
+  Module._load = function (req, parent, isMain) {
+    if (typeof req === 'string' && req.includes('voice-core')) {
+      throw new Error('Forced voice-core unavailable for fallback test');
+    }
+    return origLoad.apply(this, arguments);
+  };
+  let fallbackAdapter;
+  try {
+    fallbackAdapter = require('../src/utils/voiceCoreAdapter');
+  } finally {
+    Module._load = origLoad;
+    delete require.cache[adapterPath];
+  }
+
+  const fbTrue = fallbackAdapter.buildSummary({ language: 'hi', extractedState: { chiefComplaint: 'Fever' }, isSample: true });
+  const fbFalse = fallbackAdapter.buildSummary({ language: 'hi', extractedState: { chiefComplaint: 'Fever' }, isSample: false });
+
+  // Also verify isSample survives through session -> summary -> confirm -> doctor endpoint
+  const sTrueRes = await request(app).post('/api/sessions').set('Authorization', `Bearer ${nurseToken}`).send({ language: 'hi', isSample: true });
+  const sFalseRes = await request(app).post('/api/sessions').set('Authorization', `Bearer ${nurseToken}`).send({ language: 'hi', isSample: false });
+  for (const sid of [sTrueRes.body.sessionId, sFalseRes.body.sessionId]) {
+    await request(app).post(`/api/sessions/${sid}/turn`).set('Authorization', `Bearer ${nurseToken}`).send({ text: 'बुखार है', confidence: 0.9 });
+    await request(app).post(`/api/sessions/${sid}/summary`).set('Authorization', `Bearer ${nurseToken}`).send({});
+    await request(app).post(`/api/sessions/${sid}/confirm`).set('Authorization', `Bearer ${nurseToken}`).send({ confirmed: true });
+  }
+  const docSTrue = await request(app).get(`/api/doctor/summaries/${sTrueRes.body.sessionId}`).set('Authorization', `Bearer ${doctorToken}`);
+  const docSFalse = await request(app).get(`/api/doctor/summaries/${sFalseRes.body.sessionId}`).set('Authorization', `Bearer ${doctorToken}`);
+
+  reportTest(
+    fbTrue.structuredSummary.isSample === true &&
+      fbFalse.structuredSummary.isSample === false &&
+      docSTrue.body.summary?.isSample === true &&
+      docSFalse.body.summary?.isSample === false,
+    'SEC-45: voiceCoreAdapter fallback buildSummary includes isSample (true/false) and flag survives to doctor endpoint',
+    `(got fbTrue=${fbTrue.structuredSummary.isSample}, fbFalse=${fbFalse.structuredSummary.isSample})`
+  );
+
   originalConsoleLog('\n===============================================================');
   originalConsoleLog(` ALL SECURITY TESTS PASSED: ${passedTests} / ${totalTests} (100%)`);
   originalConsoleLog('===============================================================\n');

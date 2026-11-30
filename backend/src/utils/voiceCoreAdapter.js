@@ -155,6 +155,7 @@ function buildSummary({ language = 'hi', extractedState = {}, tokenNumber = 'A-1
     patientId,
     intakeTimestamp: new Date().toISOString(),
     intakeLanguage: language,
+    isSample: Boolean(isSample),
     chiefComplaint: extractedState.chiefComplaint || 'Not reported',
     duration: extractedState.duration || 'Not specified',
     severity: extractedState.severity || 'Not specified',
