@@ -45,11 +45,11 @@ function MicCssFallback({ status = 'idle', heightStyle = 'clamp(240px, 43vh, 344
         justifyContent: 'center',
         width: '100%',
         height: heightStyle,
-        padding: '0.15rem 0'
+        padding: '0.25rem 0 0.6rem 0'
       }}
     >
       <svg
-        viewBox="0 0 80 94"
+        viewBox="0 0 80 100"
         style={{ height: '100%', width: 'auto', maxWidth: '100%', display: 'block' }}
         fill="none"
         strokeLinecap="round"
@@ -103,7 +103,10 @@ export function MicOrb3D({
   liteMode: externalLiteMode = false,
   onToggleLiteMode,
   showLiteToggle = false,
-  tokenChip = null
+  tokenChip = null,
+  brandStamp = null,
+  tokenHeader = null,
+  tokenFooter = null
 }) {
   const [internalLite, setInternalLite] = useState(false);
   const [webglFailed, setWebglFailed] = useState(false);
@@ -147,17 +150,42 @@ export function MicOrb3D({
           opacity: disabled ? 0.65 : 1,
           backgroundColor: COLORS.bgCard,
           color: COLORS.ink,
-          borderRadius: RADIUS
+          borderRadius: RADIUS,
+          marginTop: brandStamp ? '0.65rem' : 0,
+          paddingTop: brandStamp ? '1.15rem' : undefined
         }}
       >
+        {brandStamp && (
+          <span
+            style={{
+              position: 'absolute',
+              top: '-15px',
+              left: '14px',
+              transform: 'rotate(-2deg)',
+              backgroundColor: COLORS.bgCard,
+              color: COLORS.ink,
+              border: `3px solid ${COLORS.ink}`,
+              padding: '0.15rem 0.65rem',
+              fontFamily: TYPE_SCALE.displayFontFamily,
+              fontWeight: '800',
+              fontSize: '0.88rem',
+              letterSpacing: '0.01em',
+              lineHeight: 1.25,
+              boxShadow: '2px 2px 0 #13221C'
+            }}
+          >
+            {brandStamp}
+          </span>
+        )}
         {tokenChip && (
           <div style={{ fontSize: '0.85rem', fontWeight: '800', letterSpacing: '0.08em', textTransform: 'uppercase', color: COLORS.textSecondary, marginBottom: '0.25rem' }}>
             {tokenChip}
           </div>
         )}
         <div className="av-token-perf-top" aria-hidden="true" />
+        {tokenHeader}
 
-        <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', paddingBottom: '0.45rem' }}>
           {useCss ? (
             <MicCssFallback status={status} heightStyle={heightStyle} />
           ) : (
@@ -170,6 +198,8 @@ export function MicOrb3D({
             </Suspense>
           )}
         </div>
+
+        {tokenFooter}
 
         {statusLabel && (
           <div

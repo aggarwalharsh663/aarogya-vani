@@ -57,7 +57,8 @@ export default function MicOrb3DCanvas({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 50);
-    camera.position.set(0, 0.28, 3.85);
+    // Positioned slightly further back so full base + hard shadow disc have clean bottom padding
+    camera.position.set(0, 0.04, 4.35);
 
     // Crisp studio lighting so brighter teal and ink stand read cleanly
     const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.95);
@@ -99,6 +100,14 @@ export default function MicOrb3DCanvas({
     ringMesh.rotation.z = Math.PI;
     ringMesh.position.y = 0.16;
     micGroup.add(ringMesh);
+
+    // Rounded end-caps on both cradle arms (tube radius = 0.08)
+    const capGeo = new THREE.SphereGeometry(0.08, 10, 10);
+    const leftCap = new THREE.Mesh(capGeo, inkMat);
+    leftCap.position.set(-0.7, 0.16, 0);
+    const rightCap = new THREE.Mesh(capGeo, inkMat);
+    rightCap.position.set(0.7, 0.16, 0);
+    micGroup.add(leftCap, rightCap);
 
     const stemGeo = new THREE.CylinderGeometry(0.085, 0.095, 0.44, 10);
     const stemMesh = new THREE.Mesh(stemGeo, inkMat);
@@ -192,6 +201,7 @@ export default function MicOrb3DCanvas({
       stripeGeo.dispose();
       stripeMat.dispose();
       ringGeo.dispose();
+      capGeo.dispose();
       inkMat.dispose();
       stemGeo.dispose();
       baseGeo.dispose();

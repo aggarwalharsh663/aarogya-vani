@@ -4,12 +4,18 @@ import { UnsupportedBrowserScreen } from './UnsupportedBrowserScreen';
 import { LoginScreen } from './LoginScreen';
 import { demoLogin } from './apiClient';
 
-const WALL_GLYPHS = [
-  'अ', 'ப', 'ब', 'ம', 'क', 'த',
-  'வ', 'न', 'அ', 'स', 'ந', 'ह',
-  'र', 'க', 'म', 'ல', 'ज', 'ச',
-  'த', 'प', 'எ', 'द', 'ஆ', 'ग',
-  'ल', 'உ', 'व', 'இ', 'त', 'ய'
+const LEFT_WALL_WORDS = [
+  { text: 'नमस्ते', size: 'clamp(1.6rem, 2.5vw, 2.5rem)', rot: '-5deg' },
+  { text: 'நலம்', size: 'clamp(1.9rem, 3vw, 2.9rem)', rot: '4deg' },
+  { text: 'आरोग्य', size: 'clamp(1.5rem, 2.3vw, 2.35rem)', rot: '-4deg' },
+  { text: 'வணக்கம்', size: 'clamp(1.35rem, 2vw, 2.05rem)', rot: '5deg' }
+];
+
+const RIGHT_WALL_WORDS = [
+  { text: 'வணக்கம்', size: 'clamp(1.4rem, 2.1vw, 2.1rem)', rot: '5deg' },
+  { text: 'स्वस्थ', size: 'clamp(1.85rem, 2.9vw, 2.8rem)', rot: '-5deg' },
+  { text: 'ஆரோக்கியம்', size: 'clamp(1.2rem, 1.8vw, 1.85rem)', rot: '4deg' },
+  { text: 'नमस्ते', size: 'clamp(1.65rem, 2.6vw, 2.55rem)', rot: '-4deg' }
 ];
 
 export function LandingScreen({
@@ -74,18 +80,44 @@ export function LandingScreen({
         overflowX: 'hidden'
       }}
     >
-      {/* Decorative subtle clinic wall pattern on wide viewports (>= 900px) */}
+      {/* Decorative subtle clinic wall words on wide viewports (>= 900px) with >=40px clearance around 520px stage */}
       <div className="av-wall-glyphs" aria-hidden="true">
-        {WALL_GLYPHS.map((glyph, idx) => (
-          <span key={idx} style={{ transform: idx % 2 === 0 ? 'rotate(-6deg)' : 'rotate(6deg)' }}>
-            {glyph}
-          </span>
-        ))}
+        <div className="av-wall-rail">
+          {LEFT_WALL_WORDS.map((item, idx) => (
+            <span
+              key={`l-${idx}`}
+              style={{
+                fontSize: item.size,
+                transform: `rotate(${item.rot})`,
+                whiteSpace: 'nowrap',
+                lineHeight: 1.15
+              }}
+            >
+              {item.text}
+            </span>
+          ))}
+        </div>
+        <div aria-hidden="true" />
+        <div className="av-wall-rail">
+          {RIGHT_WALL_WORDS.map((item, idx) => (
+            <span
+              key={`r-${idx}`}
+              style={{
+                fontSize: item.size,
+                transform: `rotate(${item.rot})`,
+                whiteSpace: 'nowrap',
+                lineHeight: 1.15
+              }}
+            >
+              {item.text}
+            </span>
+          ))}
+        </div>
       </div>
 
       <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: '520px', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-        {/* Minimal top utility row: only a small Settings gear */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
+        {/* Minimal top utility row: Settings gear flush to column's top-right edge */}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', width: '100%' }}>
           <button
             type="button"
             aria-label="Settings"
@@ -95,6 +127,7 @@ export function LandingScreen({
             style={{
               width: '56px',
               height: '56px',
+              margin: 0,
               backgroundColor: showSettings ? COLORS.primary : COLORS.bgCard,
               color: COLORS.ink,
               border: `3px solid ${COLORS.ink}`,
@@ -162,7 +195,7 @@ export function LandingScreen({
 
         {demoError && <StatusBanner status="error" message={demoError} />}
 
-        {/* Hero 3D Mic (~45vh inside tighter printed Token Slip) */}
+        {/* Hero 3D Mic (~45vh inside printed clinic Token Slip with stamped wordmark) */}
         <MicOrb3D
           status="idle"
           showLiteToggle={false}
@@ -171,16 +204,44 @@ export function LandingScreen({
           onClick={() => launchDemo('nurse', 'hi')}
           heightStyle="clamp(250px, 43vh, 344px)"
           label=""
-          ariaLabel="Aarogya Vani — Speak in Hindi or Tamil"
+          ariaLabel="आरोग्य वाणी · Aarogya Vani — Speak in Hindi or Tamil"
+          brandStamp="आरोग्य वाणी · Aarogya Vani"
+          tokenHeader={
+            <div
+              aria-hidden="true"
+              style={{
+                width: '100%',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'baseline',
+                padding: '0.1rem 0.25rem 0.2rem 0.25rem',
+                color: COLORS.ink
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.45rem' }}>
+                <span style={{ fontSize: '0.78rem', fontWeight: '800', letterSpacing: '0.06em', color: COLORS.textSecondary }}>
+                  टोकन · TOKEN
+                </span>
+                <span style={{ fontFamily: TYPE_SCALE.displayFontFamily, fontSize: '1.55rem', fontWeight: '800', lineHeight: 1 }}>
+                  A-105
+                </span>
+              </div>
+              <span style={{ fontSize: '0.78rem', fontWeight: '700', color: COLORS.textSecondary }}>
+                {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+              </span>
+            </div>
+          }
+          tokenFooter={<div className="av-token-barcode" aria-hidden="true" />}
         />
 
-        {/* Primary Actions: Two large (>=96px) yellow native Language Keys */}
+        {/* Primary Actions: Two large (>=96px) yellow native Language Keys with native subtitles */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.9rem' }}>
           <KeyButton
             tone="primary"
             fullWidth={true}
             minHeight="104px"
             fontSize="1.85rem"
+            subLabel="बोलकर शुरू करें"
             disabled={isLoadingDemo}
             onClick={() => launchDemo('nurse', 'hi')}
           >
@@ -191,6 +252,7 @@ export function LandingScreen({
             fullWidth={true}
             minHeight="104px"
             fontSize="1.85rem"
+            subLabel="பேசி தொடங்குங்கள்"
             disabled={isLoadingDemo}
             onClick={() => launchDemo('nurse', 'ta')}
           >
@@ -198,10 +260,11 @@ export function LandingScreen({
           </KeyButton>
         </div>
 
-        {/* Smaller Secondary White Evaluator Key */}
+        {/* Smaller Secondary White Evaluator Key (>= 18px label) */}
         <Button
           variant="secondary"
           size="lg"
+          fontSize="1.1875rem"
           fullWidth={true}
           disabled={isLoadingDemo}
           onClick={() => launchDemo('nurse')}

@@ -100,20 +100,26 @@ test('UI-06: MicOrb3D falls back to CSS-only when liteMode, low memory/cores, or
   assert.equal(taErrHtml.includes('Tap to speak'), false);
 });
 
-test('UI-07: LandingScreen renders yellow >=96px हिन्दी/தமிழ் primary keys, smaller white Try the demo, and decorative glyph wall', () => {
+test('UI-07: LandingScreen renders stamped brand, clinic token slip, >=96px हिन्दी/தமிழ் primary keys with subtitles, >=18px Try the demo, and side-rail words', () => {
   const html = renderToStaticMarkup(React.createElement(LandingScreen, {}));
   assert.ok(html.includes('बोलिए · பேசுங்கள்'));
+  assert.ok(html.includes('आरोग्य वाणी · Aarogya Vani'));
+  assert.ok(html.includes('टोकन · TOKEN'));
+  assert.ok(html.includes('A-105'));
+  assert.ok(html.includes('av-token-barcode'));
   assert.ok(html.includes('हिन्दी'));
   assert.ok(html.includes('தமிழ்'));
+  assert.ok(html.includes('बोलकर शुरू करें'));
+  assert.ok(html.includes('பேசி தொடங்குங்கள்'));
   assert.ok(html.includes('min-height:104px'));
   assert.ok(html.includes('av-wall-glyphs'));
   assert.ok(html.includes('Try the demo'));
+  assert.ok(html.includes('font-size:1.1875rem'));
   assert.ok(html.includes('Sample patient'));
   assert.ok(html.includes('Urgent sample'));
   assert.ok(html.includes('Staff sign in'));
   assert.ok(html.includes('About this prototype'));
   assert.ok(html.includes('Pre-consultation intake. Not medical advice. Demo data only.'));
-  assert.equal(html.includes('>Aarogya Vani<'), false);
 });
 
 test('UI-08: NurseScreen renders large Hindi/Tamil KeyButtons and urgent alert list', () => {

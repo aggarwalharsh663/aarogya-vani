@@ -8,6 +8,7 @@ export function Button({
   size = 'lg',
   disabled = false,
   fullWidth = false,
+  fontSize,
   className = '',
   type = 'button',
   ariaLabel
@@ -53,7 +54,7 @@ export function Button({
     textAlign: 'center',
     minHeight: size === 'xl' ? '64px' : '56px',
     padding: size === 'xl' ? '0.9rem 1.5rem' : '0.7rem 1.25rem',
-    fontSize: size === 'xl' ? '1.2rem' : '1rem',
+    fontSize: fontSize || (size === 'xl' ? '1.2rem' : '1rem'),
     lineHeight: 1.2
   };
 
