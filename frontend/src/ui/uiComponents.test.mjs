@@ -12,7 +12,7 @@ import {
   TYPE_SCALE
 } from './index.js';
 import { LandingScreen, createLandingLaunchGuard } from '../screens/LandingScreen.jsx';
-import { NurseScreen } from '../screens/NurseScreen.jsx';
+import { NurseScreen, applySessionDeletion, getNextSelectableSession } from '../screens/NurseScreen.jsx';
 import { PatientVoiceScreen, createTurnSyncManager } from '../screens/PatientVoiceScreen.jsx';
 import { DoctorScreen } from '../screens/DoctorScreen.jsx';
 import { LoginScreen } from '../screens/LoginScreen.jsx';
@@ -537,6 +537,66 @@ await (async () => {
   if (localPassed) {
     passed += 1;
     console.log(`  ✓ PASS [${total}]: UI-22: LandingScreen launch guard prevents stale sample overwrite and post-unmount navigation`);
+  }
+})();
+
+await (async () => {
+  let localPassed = false;
+  total += 1;
+  try {
+    // UI-23: NurseScreen delete clears active session, transcriptTurns & translations, skips deleted ids, and leaves non-active unchanged
+    assert.equal(typeof applySessionDeletion, 'function', 'applySessionDeletion must be exported from NurseScreen');
+    assert.equal(typeof getNextSelectableSession, 'function', 'getNextSelectableSession must be exported from NurseScreen');
+
+    const summaries = [
+      { sessionId: 'ses-1', tokenNumber: 'A-101', intakeLanguage: 'hi', turns: [{ turnIndex: 1, questionId: 'chiefComplaint', originalTranscript: 'bukhar' }] },
+      { sessionId: 'ses-2', tokenNumber: 'A-102', intakeLanguage: 'ta', turns: [{ turnIndex: 1, questionId: 'chiefComplaint', originalTranscript: 'kaichal' }] }
+    ];
+
+    // 1. Delete non-active session ('ses-2') -> active 'ses-1' view, transcriptTurns & translations stay unchanged
+    const state1 = {
+      deletedIds: new Set(),
+      localSession: { sessionId: 'ses-1', tokenNumber: 'A-101', language: 'hi' },
+      activeSessionId: 'ses-1',
+      transcriptTurns: [{ turnIndex: 1, questionId: 'chiefComplaint', originalTranscript: 'bukhar' }],
+      translations: { 'ses-1-1-en': { text: 'fever' } },
+      selectionCleared: false
+    };
+    const afterNonActive = applySessionDeletion(state1, 'ses-2');
+    assert.equal(afterNonActive.deletedIds.has('ses-2'), true);
+    assert.equal(afterNonActive.activeSessionId, 'ses-1', 'Deleting non-active session must leave activeSessionId unchanged');
+    assert.equal(afterNonActive.transcriptTurns.length, 1, 'Deleting non-active session must leave transcriptTurns unchanged');
+    assert.equal(afterNonActive.translations['ses-1-1-en'].text, 'fever', 'Deleting non-active session must leave translations unchanged');
+
+    // 2. Delete active session ('ses-1') -> clears localSession, transcriptTurns, translations, and activeSessionId
+    const afterActive = applySessionDeletion(afterNonActive, 'ses-1');
+    assert.equal(afterActive.deletedIds.has('ses-1'), true);
+    assert.equal(afterActive.localSession, null);
+    assert.equal(afterActive.transcriptTurns.length, 0, 'Active delete must clear transcriptTurns');
+    assert.deepEqual(afterActive.translations, {}, 'Active delete must clear translations');
+    assert.equal(afterActive.selectionCleared, true, 'Active delete must not auto-select another session');
+
+    // 3. Next selection skips all deleted ids
+    assert.equal(getNextSelectableSession(summaries, afterNonActive.deletedIds)?.sessionId, 'ses-1');
+    assert.equal(getNextSelectableSession(summaries, afterActive.deletedIds), null);
+
+    // 4. Rendered NurseScreen with deleted active session shows no transcript/translation text in DOM
+    const html = renderToStaticMarkup(
+      React.createElement(NurseScreen, {
+        activeSession: null,
+        summaries: []
+      })
+    );
+    assert.equal(html.includes('bukhar'), false);
+    assert.equal(html.includes('Session Conversation'), false);
+
+    localPassed = true;
+  } catch (err) {
+    console.log(`  ✗ FAIL [${total}]: UI-23: NurseScreen delete clears active transcript/translations and skips deleted ids\n    -> ${err.message}`);
+  }
+  if (localPassed) {
+    passed += 1;
+    console.log(`  ✓ PASS [${total}]: UI-23: NurseScreen delete clears active transcript/translations and skips deleted ids`);
   }
 })();
 

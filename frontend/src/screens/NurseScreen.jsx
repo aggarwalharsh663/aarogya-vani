@@ -35,6 +35,41 @@ function StatusChip({ label, tone = 'active' }) {
   );
 }
 
+export function getNextSelectableSession(summaries = [], deletedIds = new Set()) {
+  if (!Array.isArray(summaries)) return null;
+  return summaries.find((s) => s?.sessionId && !deletedIds.has(s.sessionId)) || null;
+}
+
+export function applySessionDeletion(state, deletedSessionId) {
+  const nextDeleted = new Set(state.deletedIds || []);
+  if (deletedSessionId) nextDeleted.add(deletedSessionId);
+
+  const isDeletingActive =
+    !deletedSessionId ||
+    deletedSessionId === state.activeSessionId ||
+    deletedSessionId === state.localSession?.sessionId;
+
+  if (isDeletingActive) {
+    return {
+      deletedIds: nextDeleted,
+      localSession: null,
+      activeSessionId: null,
+      transcriptTurns: [],
+      translations: {},
+      selectionCleared: true
+    };
+  }
+
+  return {
+    deletedIds: nextDeleted,
+    localSession: state.localSession,
+    activeSessionId: state.activeSessionId,
+    transcriptTurns: state.transcriptTurns,
+    translations: state.translations,
+    selectionCleared: Boolean(state.selectionCleared)
+  };
+}
+
 export function NurseScreen({
   user: propUser = null,
   onStartIntake,
@@ -53,6 +88,8 @@ export function NurseScreen({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteMessage, setDeleteMessage] = useState(null);
   const [localSession, setLocalSession] = useState(activeSession);
+  const [deletedIds, setDeletedIds] = useState(() => new Set());
+  const [selectionCleared, setSelectionCleared] = useState(false);
   const [viewLang, setViewLang] = useState(activeSession?.language || summaries[0]?.intakeLanguage || 'hi');
   const [transcriptTurns, setTranscriptTurns] = useState([]);
   const [translations, setTranslations] = useState({});
@@ -61,11 +98,21 @@ export function NurseScreen({
   const displayUser = propUser || authUser;
   const nurseName = displayUser?.name || 'Nurse Station';
 
-  const activeSessionId = localSession?.sessionId || summaries[0]?.sessionId || null;
+  const visibleSummaries = summaries.filter((s) => !s?.sessionId || !deletedIds.has(s.sessionId));
+  const validLocalSession = localSession && (!localSession.sessionId || !deletedIds.has(localSession.sessionId))
+    ? localSession
+    : null;
+  const activeSessionId = selectionCleared
+    ? null
+    : (validLocalSession?.sessionId || visibleSummaries[0]?.sessionId || null);
 
   useEffect(() => {
     let mounted = true;
-    if (!activeSessionId || !token) return;
+    if (!activeSessionId) {
+      setTranscriptTurns([]);
+      return;
+    }
+    if (!token) return;
     fetchSessionTranscript(activeSessionId)
       .then((res) => {
         if (mounted && Array.isArray(res?.turns)) {
@@ -109,6 +156,7 @@ export function NurseScreen({
           sessionId: created.sessionId,
           tokenNumber: created.tokenNumber
         };
+        setSelectionCleared(false);
         setLocalSession(sessionMeta);
       } catch (err) {
         setError(`Could not reach server (${err.message}); continuing in local intake mode.`);
@@ -119,9 +167,9 @@ export function NurseScreen({
     onStartIntake?.(selectedLang, sessionMeta);
   };
 
-  const handleDeleteSession = async () => {
+  const handleDeleteSession = async (targetSessionId = null) => {
     setError(null);
-    const targetId = localSession?.sessionId;
+    const targetId = targetSessionId || validLocalSession?.sessionId || activeSessionId || null;
     if (token && targetId) {
       try {
         await deleteSession(targetId);
@@ -131,22 +179,30 @@ export function NurseScreen({
         return;
       }
     }
-    setLocalSession(null);
+    const next = applySessionDeletion(
+      { deletedIds, localSession: validLocalSession, activeSessionId, transcriptTurns, translations, selectionCleared },
+      targetId
+    );
+    setDeletedIds(next.deletedIds);
+    setLocalSession(next.localSession);
+    setTranscriptTurns(next.transcriptTurns);
+    setTranslations(next.translations);
+    setSelectionCleared(next.selectionCleared);
     setConfirmDelete(false);
     setDeleteMessage('Patient intake session data has been deleted.');
   };
 
   const sessionRows = [];
-  if (localSession?.tokenNumber) {
+  if (validLocalSession?.tokenNumber) {
     sessionRows.push({
-      tokenNumber: localSession.tokenNumber,
-      language: localSession.language || selectedLang,
+      tokenNumber: validLocalSession.tokenNumber,
+      language: validLocalSession.language || selectedLang,
       status: 'ACTIVE',
       isUrgent: false,
-      isSample: Boolean(localSession.isSample)
+      isSample: Boolean(validLocalSession.isSample)
     });
   }
-  for (const s of summaries) {
+  for (const s of visibleSummaries) {
     if (s?.tokenNumber && !sessionRows.some(r => r.tokenNumber === s.tokenNumber)) {
       sessionRows.push({
         tokenNumber: s.tokenNumber,
@@ -158,6 +214,7 @@ export function NurseScreen({
     }
   }
   for (const u of urgentSessions) {
+    if (u?.sessionId && deletedIds.has(u.sessionId)) continue;
     if (u?.tokenNumber && !sessionRows.some(r => r.tokenNumber === u.tokenNumber)) {
       sessionRows.push({
         tokenNumber: u.tokenNumber,
@@ -430,7 +487,7 @@ export function NurseScreen({
             ) : (
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', backgroundColor: COLORS.dangerBg, padding: '0.85rem', borderRadius: '12px', border: `1px solid ${COLORS.danger}` }}>
                 <strong style={{ color: COLORS.danger }}>Confirm permanent deletion?</strong>
-                <Button variant="danger" size="lg" onClick={handleDeleteSession}>
+                <Button variant="danger" size="lg" onClick={() => handleDeleteSession()}>
                   Confirm Delete
                 </Button>
                 <Button variant="secondary" size="lg" onClick={() => setConfirmDelete(false)}>
@@ -442,8 +499,8 @@ export function NurseScreen({
         </Card>
 
         {/* Full Conversation & Structured Summary for Nurse's Own Session */}
-        {(transcriptTurns.length > 0 || summaries.length > 0) && (() => {
-          const activeSummary = summaries[0] || null;
+        {!selectionCleared && (transcriptTurns.length > 0 || visibleSummaries.length > 0) && (() => {
+          const activeSummary = visibleSummaries.find((s) => s?.sessionId === activeSessionId) || visibleSummaries[0] || null;
           const displayTurns = transcriptTurns.length > 0 ? transcriptTurns : (activeSummary?.turns || []);
           const rendered = activeSummary ? renderSummary(activeSummary, viewLang) : null;
           return (
