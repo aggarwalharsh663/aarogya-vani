@@ -24,13 +24,20 @@ router.post('/', verifyToken, sessionLimiter, validateTranslateBody, async (req,
   }
 
   const { text, sourceLang, targetLang } = req.body;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  if (typeof timeoutId.unref === 'function') timeoutId.unref();
 
   try {
     if (provider === 'libretranslate') {
-      const endpoint = process.env.TRANSLATE_ENDPOINT || 'https://libretranslate.com/translate';
+      const endpoint = (process.env.TRANSLATE_ENDPOINT || 'https://libretranslate.com/translate').trim();
+      if (!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(endpoint)) {
+        return res.status(500).json({ error: 'Invalid translation endpoint protocol' });
+      }
       const resp = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           q: text,
           source: sourceLang === 'auto' ? 'auto' : sourceLang,
@@ -57,6 +64,7 @@ router.post('/', verifyToken, sessionLimiter, validateTranslateBody, async (req,
     const resp = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
       body: JSON.stringify(payload)
     });
     if (!resp.ok) {
@@ -71,6 +79,8 @@ router.post('/', verifyToken, sessionLimiter, validateTranslateBody, async (req,
     });
   } catch {
     return res.status(502).json({ error: 'Translation provider unreachable' });
+  } finally {
+    clearTimeout(timeoutId);
   }
 });
 

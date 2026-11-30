@@ -205,6 +205,11 @@ async function query(text, params = []) {
     return { rows: [turn], rowCount: 1 };
   }
 
+  if (normalized.includes('SELECT COUNT(*) as count FROM turns WHERE session_id = $1')) {
+    const count = inMemoryStore.turns.filter(t => t.session_id === params[0]).length;
+    return { rows: [{ count }], rowCount: 1 };
+  }
+
   if (normalized.includes('FROM turns WHERE session_id = $1')) {
     const turns = inMemoryStore.turns
       .filter(t => t.session_id === params[0])

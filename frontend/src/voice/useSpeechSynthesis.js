@@ -143,6 +143,7 @@ export function createSpeechSynthesisController({
 } = {}) {
   let activeUtterance = null;
   let safetyTimer = null;
+  let cancelVoicesWait = null;
 
   // Per-language pin map: lang → { voice, voiceURI, name, lang, localService }
   const pinnedVoices = {}; // e.g. { 'hi': <pinInfo>, 'ta': <pinInfo> }
@@ -159,6 +160,7 @@ export function createSpeechSynthesisController({
 
   const clearTimers = () => {
     if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+    if (cancelVoicesWait) { cancelVoicesWait(); cancelVoicesWait = null; }
     activeUtterance = null;
   };
 
@@ -367,6 +369,7 @@ export function createSpeechSynthesisController({
     const handleVoicesReady = () => {
       if (resolved) return;
       resolved = true;
+      cancelVoicesWait = null;
       if (typeof synth.removeEventListener === 'function') {
         synth.removeEventListener('voiceschanged', handleVoicesReady);
       }
@@ -377,6 +380,14 @@ export function createSpeechSynthesisController({
 
     const waitTimer = setTimeout(handleVoicesReady, VOICES_WAIT_MS);
     if (typeof waitTimer.unref === 'function') waitTimer.unref();
+
+    cancelVoicesWait = () => {
+      resolved = true;
+      clearTimeout(waitTimer);
+      if (typeof synth.removeEventListener === 'function') {
+        synth.removeEventListener('voiceschanged', handleVoicesReady);
+      }
+    };
 
     if (typeof synth.addEventListener === 'function') {
       synth.addEventListener('voiceschanged', handleVoicesReady);
