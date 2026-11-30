@@ -14,6 +14,7 @@ export default function App() {
   const [urgentSessions, setUrgentSessions] = useState([]);
   const [summaries, setSummaries] = useState([]);
   const [activeSessionMeta, setActiveSessionMeta] = useState(null);
+  const [sessionNonce, setSessionNonce] = useState(1);
   const [liteMode, setLiteMode] = useState(false);
 
   const handleStartDemo = (role = 'nurse', language = null) => {
@@ -21,6 +22,7 @@ export default function App() {
       setSelectedLanguage(language);
       setIsSampleMode(false);
       setActiveSessionMeta(null);
+      setSessionNonce(n => n + 1);
       setCurrentScreen('patientVoice');
       return;
     }
@@ -32,6 +34,7 @@ export default function App() {
     setIsSampleMode(true);
     setActiveSessionMeta(null);
     setSelectedLanguage(key === 'tamilEmergency' ? 'ta' : 'hi');
+    setSessionNonce(n => n + 1);
     setCurrentScreen('patientVoice');
   };
 
@@ -39,6 +42,7 @@ export default function App() {
     setSelectedLanguage(language);
     setIsSampleMode(false);
     setActiveSessionMeta(sessionMeta);
+    setSessionNonce(n => n + 1);
     setCurrentScreen('patientVoice');
   };
 
@@ -83,6 +87,7 @@ export default function App() {
         )}
         {currentScreen === 'patientVoice' && (
           <PatientVoiceScreen
+            key={sessionNonce}
             language={selectedLanguage}
             isSample={isSampleMode}
             sampleKey={sampleKey}

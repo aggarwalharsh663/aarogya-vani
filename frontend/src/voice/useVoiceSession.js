@@ -151,7 +151,12 @@ export function useVoiceSession(language = 'hi') {
       return;
     }
 
-    setLastFinalTurn({ text: cleanText, confidence, seq: Date.now() });
+    setLastFinalTurn({
+      text: cleanText,
+      confidence,
+      questionId: activeQuestionIdRef.current,
+      seq: Date.now()
+    });
 
     // Normal intake turn via shared voice-core
     const turnResult = nextQuestion({

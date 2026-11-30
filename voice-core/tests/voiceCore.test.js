@@ -5,10 +5,14 @@ const {
   registerLanguage,
   detectRedFlags,
   extractSlots,
+  extractCanonicalSlots,
   parseYesNo,
   nextQuestion,
   buildSummary,
-  buildReadback
+  buildReadback,
+  renderQuestion,
+  renderSlotValue,
+  renderSummary
 } = require('../src');
 
 let total = 0;
@@ -354,6 +358,67 @@ test('VC-35: buildSummary includes explicit isSample flag (false by default, tru
   const sampleSummary = buildSummary({ language: 'hi', extractedState: { chiefComplaint: 'Fever' }, isSample: true });
   assert.strictEqual(realSummary.structuredSummary.isSample, false);
   assert.strictEqual(sampleSummary.structuredSummary.isSample, true);
+});
+
+test('VC-36: extractCanonicalSlots emits language-neutral codes (low/medium/high, chest/head, yes/no)', () => {
+  const c1 = extractCanonicalSlots('do din se seene me bahut dard hai', 'hi');
+  assert.strictEqual(c1.duration, '2 days');
+  assert.strictEqual(c1.severity, 'high');
+  assert.strictEqual(c1.location, 'chest');
+
+  const c1b = extractCanonicalSlots('bukhar hai', 'hi');
+  assert.strictEqual(c1b.fever, 'yes');
+
+  const c2 = extractCanonicalSlots('konjam thalai vali, vanthi illai', 'ta');
+  assert.strictEqual(c2.severity, 'low');
+  assert.strictEqual(c2.location, 'head');
+  assert.strictEqual(c2.vomiting, 'no');
+});
+
+test('VC-37: renderQuestion and renderSlotValue translate for en/hi/ta and preserve unknown values without guessing', () => {
+  assert.ok(renderQuestion('duration', 'en').includes('How many days'));
+  assert.ok(renderQuestion('duration', 'hi').includes('कितने दिनों'));
+  assert.ok(renderQuestion('duration', 'ta').includes('எத்தனை நாட்களாக'));
+  assert.strictEqual(renderQuestion('unknown_q_xyz', 'hi'), 'unknown_q_xyz');
+
+  assert.strictEqual(renderSlotValue('severity', 'high', 'en'), 'Severe (A lot)');
+  assert.strictEqual(renderSlotValue('severity', 'high', 'hi'), 'बहुत ज्यादा');
+  assert.strictEqual(renderSlotValue('severity', 'high', 'ta'), 'மிக அதிகம்');
+
+  assert.strictEqual(renderSlotValue('bodyLocation', 'chest', 'en'), 'Chest');
+  assert.strictEqual(renderSlotValue('bodyLocation', 'chest', 'hi'), 'सीना');
+  assert.strictEqual(renderSlotValue('bodyLocation', 'chest', 'ta'), 'நெஞ்சு');
+
+  // Unknown/unmapped values must return the original text, never a guess
+  assert.strictEqual(renderSlotValue('bodyLocation', 'Left elbow joint', 'hi'), 'Left elbow joint');
+  assert.strictEqual(renderSlotValue('severity', 'custom-scale-99', 'ta'), 'custom-scale-99');
+});
+
+test('VC-38: renderSummary renders labels and values across en, hi, and ta', () => {
+  const sum = {
+    chiefComplaint: 'दो दिन से बुखार',
+    duration: '2 days',
+    severity: 'high',
+    bodyLocation: 'head',
+    associatedSymptoms: { fever: 'yes', vomiting: 'no' },
+    medicinesTaken: 'none',
+    existingIllnesses: 'none'
+  };
+  const en = renderSummary(sum, 'en');
+  assert.strictEqual(en.fields.severity.label, 'Severity');
+  assert.strictEqual(en.fields.severity.value, 'Severe (A lot)');
+
+  const hi = renderSummary(sum, 'hi');
+  assert.strictEqual(hi.fields.severity.label, 'गंभीरता');
+  assert.strictEqual(hi.fields.severity.value, 'बहुत ज्यादा');
+  assert.strictEqual(hi.fields.duration.value, '2 दिन');
+  assert.strictEqual(hi.fields.bodyLocation.value, 'सिर');
+
+  const ta = renderSummary(sum, 'ta');
+  assert.strictEqual(ta.fields.severity.label, 'தீவிரம்');
+  assert.strictEqual(ta.fields.severity.value, 'மிக அதிகம்');
+  assert.strictEqual(ta.fields.duration.value, '2 நாட்கள்');
+  assert.strictEqual(ta.fields.bodyLocation.value, 'தலை');
 });
 
 console.log('\n===============================================================');

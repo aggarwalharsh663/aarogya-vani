@@ -95,6 +95,63 @@ module.exports = {
       shortText: 'पुरानी बीमारी'
     }
   ],
+  summaryFieldLabels: {
+    chiefComplaint: 'मुख्य समस्या',
+    duration: 'अवधि',
+    severity: 'गंभीरता',
+    bodyLocation: 'शरीर का स्थान',
+    fever: 'बुखार',
+    vomiting: 'उल्टी',
+    medicinesTaken: 'ली गई दवाइयाँ',
+    existingIllnesses: 'पुरानी बीमारियाँ',
+    redFlags: 'आपातकालीन संकेत',
+    patientSaid: 'मरीज़ ने कहा',
+    structuredValue: 'दर्ज विवरण'
+  },
+  slotLabels: {
+    severity: {
+      low: 'थोड़ा',
+      medium: 'मध्यम',
+      high: 'बहुत ज्यादा',
+      unknown: 'बताया नहीं'
+    },
+    bodyLocation: {
+      head: 'सिर',
+      throat: 'गला',
+      chest: 'सीना',
+      stomach: 'पेट',
+      back: 'कमर',
+      whole_body: 'पूरा बदन',
+      limbs: 'पैर और जोड़',
+      arms: 'हाथ',
+      unknown: 'बताया नहीं'
+    },
+    fever: {
+      yes: 'हाँ',
+      high: 'तेज बुखार',
+      chills: 'कंपकंपी के साथ बुखार',
+      high_chills: 'कंपकंपी के साथ तेज बुखार',
+      no: 'नहीं',
+      unknown: 'बताया नहीं'
+    },
+    vomiting: {
+      yes: 'हाँ',
+      no: 'नहीं',
+      unknown: 'बताया नहीं'
+    },
+    medicinesTaken: {
+      none: 'कोई दवा नहीं ली',
+      unknown: 'कोई दवा नहीं'
+    },
+    existingIllnesses: {
+      none: 'कोई नहीं',
+      unknown: 'कोई नहीं',
+      diabetes: 'शुगर (मधुमेह)',
+      bp: 'बीपी (उच्च रक्तचाप)',
+      asthma: 'सांस / दमा की बीमारी',
+      heart: 'दिल की बीमारी'
+    }
+  },
   formatReadback: (s) => {
     const parts = [];
     if (s.complaint) parts.push(`लक्षण ${s.complaint}`);

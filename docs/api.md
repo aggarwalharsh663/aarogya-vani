@@ -425,7 +425,76 @@ Authorization: Bearer <jwt-token>
     "redFlags": [],
     "isUrgent": false,
     "clinicalNotice": "INTAKE SUMMARY ONLY - NOT A MEDICAL DIAGNOSIS OR PRESCRIPTION"
-  }
+  },
+  "turns": [
+    {
+      "turnIndex": 1,
+      "questionId": "severity",
+      "originalTranscript": "मुझे दो दिन से बहुत तेज बुखार है",
+      "canonicalSlots": { "duration": "2 days", "severity": "high", "fever": "high" },
+      "confidence": 0.94,
+      "isUrgent": false,
+      "redFlagId": null
+    }
+  ]
+}
+```
+
+---
+
+### GET /api/sessions/:id/transcript
+Retrieves the decrypted full conversation turns (`questionId`, `originalTranscript`, `canonicalSlots`) for the nurse's own session.
+**IDOR Rule:** Only the session's owning nurse or an admin can access (returns `403` for other nurses or doctors).
+
+**Response (200 OK):**
+```json
+{
+  "sessionId": "ses_9a8b7c6d-1234",
+  "tokenNumber": "A-102",
+  "language": "hi",
+  "isSample": false,
+  "isUrgent": false,
+  "turns": [
+    {
+      "turnIndex": 1,
+      "questionId": "chiefComplaint",
+      "originalTranscript": "मुझे दो दिन से बुखार है",
+      "canonicalSlots": { "duration": "2 days", "fever": "yes" },
+      "confidence": 0.92,
+      "isUrgent": false,
+      "redFlagId": null
+    }
+  ]
+}
+```
+
+---
+
+### POST /api/translate
+Optional machine translation adapter for raw free-form patient transcripts (`TRANSLATE_PROVIDER` + `TRANSLATE_API_KEY`). Rate-limited and length-validated (`1..2000` chars).
+
+**Request:**
+```json
+{
+  "text": "मुझे दो दिन से बुखार है",
+  "sourceLang": "hi",
+  "targetLang": "en"
+}
+```
+
+**Response when key is NOT set (501 Not Implemented):**
+```json
+{
+  "error": "key not set"
+}
+```
+
+**Response when key IS set (200 OK):**
+```json
+{
+  "translatedText": "I have had a fever for two days",
+  "label": "machine translated, verify with patient",
+  "provider": "google"
 }
 ```
 

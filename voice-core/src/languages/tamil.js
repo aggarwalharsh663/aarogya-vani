@@ -95,6 +95,63 @@ module.exports = {
       shortText: 'பழைய நோய்கள்'
     }
   ],
+  summaryFieldLabels: {
+    chiefComplaint: 'முக்கிய பிரச்சனை',
+    duration: 'கால அளவு',
+    severity: 'தீவிரம்',
+    bodyLocation: 'உடல் பகுதி',
+    fever: 'காய்ச்சல்',
+    vomiting: 'வாந்தி',
+    medicinesTaken: 'எடுத்த மருந்துகள்',
+    existingIllnesses: 'பழைய நோய்கள்',
+    redFlags: 'அவசர அறிகுறிகள்',
+    patientSaid: 'நோயாளி கூறியது',
+    structuredValue: 'பதிவு செய்த விவரம்'
+  },
+  slotLabels: {
+    severity: {
+      low: 'குறைவு',
+      medium: 'நடுத்தரம்',
+      high: 'மிக அதிகம்',
+      unknown: 'குறிப்பிடவில்லை'
+    },
+    bodyLocation: {
+      head: 'தலை',
+      throat: 'தொண்டை',
+      chest: 'நெஞ்சு',
+      stomach: 'வயிறு',
+      back: 'முதுகு',
+      whole_body: 'முழு உடல்',
+      limbs: 'கால் மற்றும் மூட்டு',
+      arms: 'கை',
+      unknown: 'குறிப்பிடவில்லை'
+    },
+    fever: {
+      yes: 'ஆம்',
+      high: 'அதிக காய்ச்சல்',
+      chills: 'நடுக்கத்துடன் காய்ச்சல்',
+      high_chills: 'நடுக்கத்துடன் அதிக காய்ச்சல்',
+      no: 'இல்லை',
+      unknown: 'குறிப்பிடவில்லை'
+    },
+    vomiting: {
+      yes: 'ஆம்',
+      no: 'இல்லை',
+      unknown: 'குறிப்பிடவில்லை'
+    },
+    medicinesTaken: {
+      none: 'மருந்து எதுவும் எடுக்கவில்லை',
+      unknown: 'மருந்து இல்லை'
+    },
+    existingIllnesses: {
+      none: 'ஏதுமில்லை',
+      unknown: 'ஏதுமில்லை',
+      diabetes: 'சர்க்கரை நோய்',
+      bp: 'இரத்த அழுத்தம் (BP)',
+      asthma: 'ஆஸ்துமா / மூச்சுத் திணறல்',
+      heart: 'இதய நோய்'
+    }
+  },
   formatReadback: (s) => {
     const parts = [];
     if (s.complaint) parts.push(`பிரச்சனை ${s.complaint}`);

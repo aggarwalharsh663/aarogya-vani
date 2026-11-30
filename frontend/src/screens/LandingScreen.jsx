@@ -277,14 +277,20 @@ export function LandingScreen({
           <Button
             variant="secondary"
             size="lg"
-            onClick={() => onSelectSamplePatient?.('hindiFever')}
+            onClick={async () => {
+              try { await demoLogin(); } catch {}
+              onSelectSamplePatient?.('hindiFever');
+            }}
           >
             Sample patient
           </Button>
           <Button
             variant="danger"
             size="lg"
-            onClick={() => onSelectSamplePatient?.('tamilEmergency')}
+            onClick={async () => {
+              try { await demoLogin(); } catch {}
+              onSelectSamplePatient?.('tamilEmergency');
+            }}
           >
             Urgent sample
           </Button>

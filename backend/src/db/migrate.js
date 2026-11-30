@@ -56,11 +56,25 @@ async function runMigrations() {
       question_id VARCHAR(64) NOT NULL,
       question_text TEXT NOT NULL,
       encrypted_patient_speech TEXT NOT NULL,
+      encrypted_canonical_slots TEXT,
       confidence NUMERIC(4,3) NOT NULL DEFAULT 0.900,
       is_urgent BOOLEAN NOT NULL DEFAULT FALSE,
       red_flag_id VARCHAR(64),
       created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
     );
+  `);
+  await query(`ALTER TABLE turns ADD COLUMN IF NOT EXISTS encrypted_canonical_slots TEXT;`);
+
+  // 4b. Atomic Token Counters table (guarantees unique sequential tokens under concurrency)
+  await query(`
+    CREATE TABLE IF NOT EXISTS token_counters (
+      prefix VARCHAR(8) PRIMARY KEY,
+      last_number INT NOT NULL DEFAULT 100
+    );
+  `);
+  await query(`
+    INSERT INTO token_counters (prefix, last_number) VALUES ('A', 101), ('S', 100)
+    ON CONFLICT (prefix) DO NOTHING;
   `);
 
   // 5. Patient Summaries table with AES-256 encrypted clinical fields at rest

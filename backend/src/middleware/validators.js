@@ -44,7 +44,7 @@ function validateConsentBody(req, res, next) {
 }
 
 function validateTurnBody(req, res, next) {
-  const { text, confidence } = req.body;
+  const { text, confidence, questionId } = req.body;
   if (!text || typeof text !== 'string') {
     return res.status(400).json({ error: 'Validation Error: text is required and must be a string' });
   }
@@ -54,8 +54,31 @@ function validateTurnBody(req, res, next) {
   if (confidence !== undefined && (typeof confidence !== 'number' || confidence < 0 || confidence > 1)) {
     return res.status(400).json({ error: 'Validation Error: confidence must be a number between 0.0 and 1.0' });
   }
+  if (questionId !== undefined && (typeof questionId !== 'string' || questionId.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(questionId))) {
+    return res.status(400).json({ error: 'Validation Error: questionId must be an alphanumeric identifier under 64 characters' });
+  }
   req.body.text = text.trim();
   req.body.confidence = confidence !== undefined ? confidence : 0.95;
+  next();
+}
+
+function validateTranslateBody(req, res, next) {
+  const { text, sourceLang, targetLang } = req.body || {};
+  if (!text || typeof text !== 'string') {
+    return res.status(400).json({ error: 'Validation Error: text is required and must be a string' });
+  }
+  if (text.trim().length === 0 || text.length > 2000) {
+    return res.status(400).json({ error: 'Validation Error: text length must be between 1 and 2000 characters' });
+  }
+  if (sourceLang !== undefined && (typeof sourceLang !== 'string' || !/^[a-z]{2}(-[A-Z]{2})?$/.test(sourceLang.trim()))) {
+    return res.status(400).json({ error: 'Validation Error: sourceLang must be a valid language code' });
+  }
+  if (!targetLang || typeof targetLang !== 'string' || !/^[a-z]{2}(-[A-Z]{2})?$/.test(targetLang.trim())) {
+    return res.status(400).json({ error: 'Validation Error: targetLang is required and must be a valid language code' });
+  }
+  req.body.text = text.trim();
+  req.body.sourceLang = sourceLang ? sourceLang.trim().slice(0, 2).toLowerCase() : 'auto';
+  req.body.targetLang = targetLang.trim().slice(0, 2).toLowerCase();
   next();
 }
 
@@ -75,5 +98,6 @@ module.exports = {
   validateSessionCreate,
   validateConsentBody,
   validateTurnBody,
-  validateConfirmBody
+  validateConfirmBody,
+  validateTranslateBody
 };

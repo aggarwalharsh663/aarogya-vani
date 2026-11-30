@@ -240,7 +240,176 @@ function buildSummary({
   };
 }
 
+/**
+ * Renders a question prompt in the requested language ('en', 'hi', 'ta', or any registered config).
+ * Unknown question IDs return the original questionId text, never a guess.
+ */
+function renderQuestion(questionId, lang = 'en') {
+  if (!questionId || typeof questionId !== 'string') return '';
+  const cfg = getLanguageConfig(lang);
+  const questions = Array.isArray(cfg?.questions) ? cfg.questions : [];
+  const match = questions.find(q => q.id === questionId);
+  return match ? match.text : questionId;
+}
+
+/**
+ * Renders a canonical or legacy slot value in the requested language using only the language config.
+ * Unknown or unmapped values return the original code/text unchanged, never a guess.
+ */
+function renderSlotValue(slot, code, lang = 'en') {
+  if (code === undefined || code === null || code === '') {
+    const cfg = getLanguageConfig(lang);
+    return cfg?.slotLabels?.[slot]?.unknown || 'Not specified';
+  }
+  const raw = String(code).trim();
+  if (!raw) return '';
+
+  const cfg = getLanguageConfig(lang);
+  const targetLang = cfg?.code || 'en';
+  const slotMap = cfg?.slotLabels?.[slot] || {};
+
+  // 1. Direct lookup by canonical code (e.g. severity: 'low'|'medium'|'high', location: 'chest')
+  if (Object.prototype.hasOwnProperty.call(slotMap, raw)) {
+    return slotMap[raw];
+  }
+
+  // 2. Map common legacy/English values to canonical keys, then look up in target config
+  const legacyToCode = {
+    severity: [
+      [/^mild|little$/i, 'low'],
+      [/^moderate|medium$/i, 'medium'],
+      [/^severe|a lot$/i, 'high'],
+      [/^not specified$/i, 'unknown']
+    ],
+    bodyLocation: [
+      [/^head$/i, 'head'],
+      [/^throat$/i, 'throat'],
+      [/^chest$/i, 'chest'],
+      [/^stomach \/ abdomen$/i, 'stomach'],
+      [/^back$/i, 'back'],
+      [/^whole body$/i, 'whole_body'],
+      [/^legs \/ joints$/i, 'limbs'],
+      [/^arms \/ hands$/i, 'arms'],
+      [/^not specified$/i, 'unknown']
+    ],
+    fever: [
+      [/^reported$/i, 'yes'],
+      [/^high fever with chills$/i, 'high_chills'],
+      [/^fever with chills$/i, 'chills'],
+      [/^high fever$/i, 'high'],
+      [/^none reported \(denied\)$/i, 'no'],
+      [/^none reported|not specified$/i, 'unknown']
+    ],
+    vomiting: [
+      [/^reported$/i, 'yes'],
+      [/^none reported \(denied\)$/i, 'no'],
+      [/^none reported|not specified$/i, 'unknown']
+    ],
+    medicinesTaken: [
+      [/^none taken$/i, 'none'],
+      [/^none reported|not specified$/i, 'unknown']
+    ],
+    existingIllnesses: [
+      [/^none reported \(denied\)|none reported|not specified$/i, 'none']
+    ]
+  };
+
+  // Handle multi-part bodyLocation / location (e.g. "head, chest" or "Head, Chest")
+  if (slot === 'bodyLocation' || slot === 'location') {
+    const locMap = cfg?.slotLabels?.bodyLocation || {};
+    if (raw.includes(',')) {
+      const parts = raw.split(',').map(p => p.trim()).filter(Boolean);
+      const rendered = parts.map(p => renderSlotValue('bodyLocation', p, lang));
+      return rendered.join(', ');
+    }
+    if (Object.prototype.hasOwnProperty.call(locMap, raw)) return locMap[raw];
+    for (const [re, canon] of legacyToCode.bodyLocation) {
+      if (re.test(raw) && Object.prototype.hasOwnProperty.call(locMap, canon)) {
+        return locMap[canon];
+      }
+    }
+    return raw; // Unknown location -> original text
+  }
+
+  // Handle duration via localizeDuration for hi/ta, or keep English for en
+  if (slot === 'duration') {
+    if (raw === 'Not specified' && cfg?.slotLabels?.severity?.unknown) {
+      return cfg.slotLabels.severity.unknown;
+    }
+    if (targetLang === 'hi' || targetLang === 'ta') {
+      const localized = localizeDuration(raw, targetLang);
+      if (localized) return localized;
+    }
+    return raw;
+  }
+
+  const rules = legacyToCode[slot] || [];
+  for (const [re, canon] of rules) {
+    if (re.test(raw) && Object.prototype.hasOwnProperty.call(slotMap, canon)) {
+      return slotMap[canon];
+    }
+  }
+
+  // Unknown or unmapped value -> return original text, never a guess
+  return raw;
+}
+
+/**
+ * Renders a structured summary in the requested language ('en', 'hi', 'ta', or registered config).
+ */
+function renderSummary(summary = {}, lang = 'en') {
+  const cfg = getLanguageConfig(lang);
+  const labels = cfg?.summaryFieldLabels || {};
+  const assoc = summary?.associatedSymptoms && typeof summary.associatedSymptoms === 'object'
+    ? summary.associatedSymptoms
+    : {};
+
+  return {
+    lang: cfg?.code || lang,
+    labels,
+    fields: {
+      chiefComplaint: {
+        label: labels.chiefComplaint || 'Chief Complaint',
+        value: summary.chiefComplaint && summary.chiefComplaint !== 'Not reported'
+          ? summary.chiefComplaint
+          : (cfg?.slotLabels?.severity?.unknown || 'Not reported')
+      },
+      duration: {
+        label: labels.duration || 'Duration',
+        value: renderSlotValue('duration', summary.duration, lang)
+      },
+      severity: {
+        label: labels.severity || 'Severity',
+        value: renderSlotValue('severity', summary.severity, lang)
+      },
+      bodyLocation: {
+        label: labels.bodyLocation || 'Body Location',
+        value: renderSlotValue('bodyLocation', summary.bodyLocation || summary.location, lang)
+      },
+      fever: {
+        label: labels.fever || 'Fever',
+        value: renderSlotValue('fever', assoc.fever || summary.fever, lang)
+      },
+      vomiting: {
+        label: labels.vomiting || 'Vomiting',
+        value: renderSlotValue('vomiting', assoc.vomiting || summary.vomiting, lang)
+      },
+      medicinesTaken: {
+        label: labels.medicinesTaken || 'Medicines Taken',
+        value: renderSlotValue('medicinesTaken', summary.medicinesTaken, lang)
+      },
+      existingIllnesses: {
+        label: labels.existingIllnesses || 'Existing Illnesses',
+        value: renderSlotValue('existingIllnesses', summary.existingIllnesses || summary.history, lang)
+      }
+    }
+  };
+}
+
 module.exports = {
   buildSummary,
-  buildReadback
+  buildReadback,
+  renderQuestion,
+  renderSlotValue,
+  renderSummary
 };

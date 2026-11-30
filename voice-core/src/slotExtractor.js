@@ -212,6 +212,77 @@ function extractSlots(text, lang = 'hi') {
   return slots;
 }
 
+/**
+ * Converts extracted slot values into language-neutral canonical codes
+ * (e.g. severity: low|medium|high, location: head|chest|..., fever/vomiting: yes|no).
+ */
+function toCanonicalSlots(slots = {}) {
+  if (!slots || typeof slots !== 'object') return {};
+  const canonical = {};
+
+  if (slots.duration) {
+    canonical.duration = slots.duration;
+  }
+
+  if (slots.severity) {
+    const s = String(slots.severity);
+    if (/Severe|A lot/i.test(s)) canonical.severity = 'high';
+    else if (/Moderate|Medium/i.test(s)) canonical.severity = 'medium';
+    else if (/Mild|Little/i.test(s)) canonical.severity = 'low';
+    else canonical.severity = s;
+  }
+
+  if (slots.bodyLocation) {
+    const locMap = {
+      Head: 'head',
+      Throat: 'throat',
+      Chest: 'chest',
+      'Stomach / Abdomen': 'stomach',
+      Back: 'back',
+      'Whole body': 'whole_body',
+      'Legs / Joints': 'limbs',
+      'Arms / Hands': 'arms'
+    };
+    const parts = String(slots.bodyLocation).split(',').map(p => p.trim()).filter(Boolean);
+    canonical.location = parts.map(p => locMap[p] || p).join(', ');
+  }
+
+  if (slots.fever) {
+    const f = String(slots.fever);
+    if (/Denied/i.test(f)) canonical.fever = 'no';
+    else if (/High fever with chills/i.test(f)) canonical.fever = 'high_chills';
+    else if (/Fever with chills/i.test(f)) canonical.fever = 'chills';
+    else if (/High fever/i.test(f)) canonical.fever = 'high';
+    else if (/Reported/i.test(f)) canonical.fever = 'yes';
+    else canonical.fever = f;
+  }
+
+  if (slots.vomiting) {
+    const v = String(slots.vomiting);
+    if (/Denied/i.test(v)) canonical.vomiting = 'no';
+    else if (/Reported/i.test(v)) canonical.vomiting = 'yes';
+    else canonical.vomiting = v;
+  }
+
+  if (slots.medicinesTaken) {
+    canonical.medicinesTaken = /None taken/i.test(slots.medicinesTaken) ? 'none' : slots.medicinesTaken;
+  }
+
+  if (slots.existingIllnesses) {
+    canonical.existingIllnesses = /Denied|None reported/i.test(slots.existingIllnesses)
+      ? 'none'
+      : slots.existingIllnesses;
+  }
+
+  return canonical;
+}
+
+function extractCanonicalSlots(text, lang = 'hi') {
+  return toCanonicalSlots(extractSlots(text, lang));
+}
+
 module.exports = {
-  extractSlots
+  extractSlots,
+  toCanonicalSlots,
+  extractCanonicalSlots
 };

@@ -145,9 +145,9 @@ function nextQuestion({ language = 'hi', currentQuestionIndex = 0, extractedStat
  * 3. buildSummary({ language, extractedState, tokenNumber, patientId })
  * Builds structured English summary for doctor and metadata
  */
-function buildSummary({ language = 'hi', extractedState = {}, tokenNumber = 'A-101', patientId = 'demo-patient' }) {
+function buildSummary({ language = 'hi', extractedState = {}, tokenNumber = 'A-101', patientId = 'demo-patient', isSample = false }) {
   if (importedVoiceCore && typeof importedVoiceCore.buildSummary === 'function') {
-    return importedVoiceCore.buildSummary({ language, extractedState, tokenNumber, patientId });
+    return importedVoiceCore.buildSummary({ language, extractedState, tokenNumber, patientId, isSample });
   }
 
   const structuredSummary = {
@@ -204,10 +204,18 @@ function getLanguageConfig(langCode) {
   return FALLBACK_LANGUAGES[code] || FALLBACK_LANGUAGES.hi;
 }
 
+function extractCanonicalSlots(text, lang = 'hi') {
+  if (importedVoiceCore && typeof importedVoiceCore.extractCanonicalSlots === 'function') {
+    return importedVoiceCore.extractCanonicalSlots(text, lang);
+  }
+  return {};
+}
+
 module.exports = {
   detectRedFlags,
   nextQuestion,
   buildSummary,
   buildReadback,
-  getLanguageConfig
+  getLanguageConfig,
+  extractCanonicalSlots
 };

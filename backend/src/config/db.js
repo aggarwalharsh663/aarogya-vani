@@ -6,7 +6,8 @@ const inMemoryStore = {
   sessions: [],
   consents: [],
   turns: [],
-  summaries: []
+  summaries: [],
+  tokenCounters: { A: 101, S: 100 }
 };
 
 const pool = new Pool({
@@ -91,6 +92,21 @@ async function query(text, params = []) {
       inMemoryStore.users.push(user);
     }
     return { rows: [user], rowCount: 1 };
+  }
+
+  // Token counters (atomic increment in memory store matching Postgres INSERT ... ON CONFLICT DO UPDATE RETURNING)
+  if (normalized.includes('INTO token_counters')) {
+    if (normalized.includes('DO NOTHING')) {
+      if (inMemoryStore.tokenCounters.A === undefined) inMemoryStore.tokenCounters.A = 101;
+      if (inMemoryStore.tokenCounters.S === undefined) inMemoryStore.tokenCounters.S = 100;
+      return { rows: [], rowCount: 0 };
+    }
+    const prefix = params[0] || 'A';
+    const current = inMemoryStore.tokenCounters[prefix] !== undefined
+      ? inMemoryStore.tokenCounters[prefix] + 1
+      : 101;
+    inMemoryStore.tokenCounters[prefix] = current;
+    return { rows: [{ last_number: current }], rowCount: 1 };
   }
 
   // Sessions
@@ -179,6 +195,7 @@ async function query(text, params = []) {
       question_id: params[2],
       question_text: params[3],
       encrypted_patient_speech: params[4],
+      encrypted_canonical_slots: params[8] || null,
       confidence: params[5],
       is_urgent: params[6] === true,
       red_flag_id: params[7],
@@ -189,7 +206,9 @@ async function query(text, params = []) {
   }
 
   if (normalized.includes('FROM turns WHERE session_id = $1')) {
-    const turns = inMemoryStore.turns.filter(t => t.session_id === params[0]);
+    const turns = inMemoryStore.turns
+      .filter(t => t.session_id === params[0])
+      .sort((a, b) => (a.turn_index || 0) - (b.turn_index || 0));
     return { rows: turns, rowCount: turns.length };
   }
 

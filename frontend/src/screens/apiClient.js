@@ -79,10 +79,24 @@ export async function recordConsent(sessionId, accepted = true) {
   });
 }
 
-export async function submitVoiceTurn(sessionId, text, confidence = 0.95) {
+export async function submitVoiceTurn(sessionId, text, confidence = 0.95, questionId) {
+  const payload = questionId ? { text, confidence, questionId } : { text, confidence };
   return apiFetch(`/api/sessions/${encodeURIComponent(sessionId)}/turn`, {
     method: 'POST',
-    body: JSON.stringify({ text, confidence })
+    body: JSON.stringify(payload)
+  });
+}
+
+export async function fetchSessionTranscript(sessionId) {
+  return apiFetch(`/api/sessions/${encodeURIComponent(sessionId)}/transcript`, {
+    method: 'GET'
+  });
+}
+
+export async function translateTranscript(text, sourceLang, targetLang) {
+  return apiFetch('/api/translate', {
+    method: 'POST',
+    body: JSON.stringify({ text, sourceLang, targetLang })
   });
 }
 

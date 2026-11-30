@@ -102,6 +102,36 @@ router.get('/summaries/:id', verifyToken, requireRole(['doctor', 'admin']), asyn
       return res.status(403).json({ error: 'Forbidden: Doctors can only view confirmed patient summaries' });
     }
 
+    const turnsRes = await query(
+      `SELECT turn_index, question_id, question_text, encrypted_patient_speech, encrypted_canonical_slots, confidence, is_urgent, red_flag_id, created_at
+       FROM turns WHERE session_id = $1 ORDER BY turn_index ASC;`,
+      [row.session_id]
+    );
+
+    const turns = turnsRes.rows.map((t) => {
+      let canonicalSlots = {};
+      if (t.encrypted_canonical_slots) {
+        try {
+          const dec = decrypt(t.encrypted_canonical_slots);
+          canonicalSlots = dec && typeof dec === 'object'
+            ? dec
+            : (typeof dec === 'string' && dec.startsWith('{') ? JSON.parse(dec) : {});
+        } catch {
+          canonicalSlots = {};
+        }
+      }
+      return {
+        turnIndex: t.turn_index,
+        questionId: t.question_id,
+        originalTranscript: decrypt(t.encrypted_patient_speech),
+        canonicalSlots,
+        confidence: Number(t.confidence || 0.9),
+        isUrgent: Boolean(t.is_urgent),
+        redFlagId: t.red_flag_id || null,
+        createdAt: t.created_at
+      };
+    });
+
     const summary = {
       summaryId: row.id,
       sessionId: row.session_id,
@@ -123,7 +153,7 @@ router.get('/summaries/:id', verifyToken, requireRole(['doctor', 'admin']), asyn
       clinicalNotice: 'PRE-CONSULTATION INTAKE RECORD ONLY - NOT A MEDICAL DIAGNOSIS OR PRESCRIPTION'
     };
 
-    return res.status(200).json({ summary });
+    return res.status(200).json({ summary, turns });
   } catch (err) {
     console.error('[DOCTOR ERROR] Failed to fetch summary by ID:', err.message);
     return res.status(500).json({ error: 'Failed to retrieve patient summary' });

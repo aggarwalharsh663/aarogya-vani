@@ -45,13 +45,19 @@
 | **SEC-34** | `backend/src/routes/health.js` | **Low** | Silent fallback hiding broken DB | `/api/health` explicitly reports active store (`"postgres"` or `"memory"`) | `backend/tests/security.test.js` - `SEC-34: GET /api/health reports active database store ("memory")` |
 | **SEC-35** | `backend/src/config/db.js` | **High** | Ephemeral memory DB in production | `ALLOW_MEMORY_DB=false` causes DB failures to throw loudly instead of silent fallback | `backend/tests/security.test.js` - `SEC-35: Database query fails loudly when PostgreSQL is unavailable and ALLOW_MEMORY_DB=false` |
 | **SEC-36** | `backend/src/middleware/rateLimiter.js` | **Medium** | Distributed credential stuffing from single IP | Looser per-IP cap (100 req / 15 min) complements the 10 req / 15 min IP+email limiter | `backend/tests/security.test.js` - `SEC-36: Looser per-IP login cap blocks 101st login attempt from same IP across distinct emails with 429` |
-| **SEC-37** | `docs/deployment.md` | **High** | Production TLS / HTTPS termination | In production, TLS termination must be offloaded by a fronting reverse proxy (Nginx, Caddy, or Cloud Load Balancer) | **Manual Check (Infrastructure)** — documented in `docs/deployment.md#tls-termination-architecture` |
+| **SEC-37** | `backend/src/routes/sessions.js`, `db/migrate.js` | **High** | Concurrent session token collisions & sample data confusion | Atomic `INSERT ... ON CONFLICT DO UPDATE RETURNING` on `token_counters`; sample sessions use `S-` prefix | `backend/tests/security.test.js` - `SEC-37: 20 concurrent POST /api/sessions produce 20 unique A- tokens; sample sessions use S- prefix` |
+| **SEC-38** | `backend/src/routes/sessions.js` | **High** | Plaintext conversation turns/slots at rest | `encrypted_patient_speech` and `encrypted_canonical_slots` encrypted via AES-256-GCM; decrypted only for owning nurse | `backend/tests/security.test.js` - `SEC-38: GET /api/sessions/:id/transcript returns decrypted questionId, originalTranscript, and canonicalSlots for owning nurse` |
+| **SEC-39** | `backend/src/routes/sessions.js`, `middleware/auth.js` | **Critical** | Cross-nurse transcript IDOR | `checkSessionAccess` + `requireRole(['nurse','admin'])` blocks Nurse B and Doctor with 403 | `backend/tests/security.test.js` - `SEC-39: IDOR blocked on GET /api/sessions/:id/transcript (Nurse B and Doctor receive 403)` |
+| **SEC-40** | `backend/src/routes/doctor.js` | **High** | Doctor accessing unconfirmed non-urgent records | `GET /api/doctor/summaries/:id` returns 403 before confirm and returns `{ summary, turns }` after confirm | `backend/tests/security.test.js` - `SEC-40: GET /api/doctor/summaries/:id enforces IDOR before confirm (403) and returns summary + full turns after confirm (200)` |
+| **SEC-41** | `backend/src/routes/translate.js` | **Low** | Missing translation key crash / oversized input | Returns `501 {"error":"key not set"}` without key, enforces rate limit & 2000-char limit | `backend/tests/security.test.js` - `SEC-41: POST /api/translate returns 501 {"error":"key not set"} without key and validates input length (400)` |
+| **SEC-42** | `backend/src/server.js`, `routes/translate.js` | **High** | PHI transcript leakage into stdout logs | Verified zero raw patient speech logged across turn, transcript, summary, and translate | `backend/tests/security.test.js` - `SEC-42: Zero patient transcript text leaked into server stdout logs across turn, transcript, summary, and translate` |
+| **INF-01** | `docs/deployment.md` | **High** | Production TLS / HTTPS termination | In production, TLS termination must be offloaded by a fronting reverse proxy (Nginx, Caddy, or Cloud Load Balancer) | **Manual Check (Infrastructure)** — documented in `docs/deployment.md#tls-termination-architecture` |
 
 ---
 
 ### Verification Summary
 - **Test Suite File**: `backend/tests/security.test.js`
 - **Static Code Analysis**: `backend/scripts/check-sql-injection.js`
-- **Automated Test Execution**: `36 / 36 Passed (100%)` (`SEC-01` through `SEC-36`)
-- **Manual Infrastructure Check**: `1` (`SEC-37`: Production TLS termination at external reverse proxy)
+- **Automated Test Execution**: `42 / 42 Passed (100%)` (`SEC-01` through `SEC-42`)
+- **Manual Infrastructure Check**: `1` (`INF-01`: Production TLS termination at external reverse proxy)
 - **Dependency Audit Status**: `0 vulnerabilities across all workspaces (backend, frontend, voice-core)`

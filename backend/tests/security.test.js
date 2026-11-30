@@ -571,6 +571,147 @@ async function runSecurityTestSuite() {
     'SEC-36: Looser per-IP login cap blocks 101st login attempt from same IP across distinct emails with 429'
   );
 
+  // ---------------------------------------------------------------------------
+  // 21. Atomic Unique Token Generation (20 Concurrent Sessions + S- Sample Prefix)
+  // ---------------------------------------------------------------------------
+  const concurrentPromises = Array.from({ length: 20 }, () =>
+    request(app)
+      .post('/api/sessions')
+      .set('Authorization', `Bearer ${nurseToken}`)
+      .send({ language: 'hi' })
+  );
+  const concurrentResults = await Promise.all(concurrentPromises);
+  const tokens = concurrentResults.map(r => r.body.tokenNumber);
+  const uniqueTokens = new Set(tokens);
+  const allRealPrefix = tokens.every(t => typeof t === 'string' && t.startsWith('A-'));
+
+  const sampleSessionRes = await request(app)
+    .post('/api/sessions')
+    .set('Authorization', `Bearer ${nurseToken}`)
+    .send({ language: 'ta', isSample: true });
+
+  reportTest(
+    concurrentResults.every(r => r.status === 201) &&
+      uniqueTokens.size === 20 &&
+      allRealPrefix &&
+      sampleSessionRes.status === 201 &&
+      typeof sampleSessionRes.body.tokenNumber === 'string' &&
+      sampleSessionRes.body.tokenNumber.startsWith('S-'),
+    'SEC-37: 20 concurrent POST /api/sessions produce 20 unique A- tokens; sample sessions use S- prefix'
+  );
+
+  // ---------------------------------------------------------------------------
+  // 22. Full Conversation Storage (questionId, transcript, canonicalSlots) & IDOR
+  // ---------------------------------------------------------------------------
+  const convSessionRes = await request(app)
+    .post('/api/sessions')
+    .set('Authorization', `Bearer ${nurseToken}`)
+    .send({ language: 'hi' });
+  const convSessionId = convSessionRes.body.sessionId;
+  const secretUtterance = 'मुझे दो दिन से सिर में बहुत तेज दर्द है SECRET_CONV_991';
+
+  await request(app)
+    .post(`/api/sessions/${convSessionId}/consent`)
+    .set('Authorization', `Bearer ${nurseToken}`)
+    .send({ accepted: true });
+
+  const turnSaveRes = await request(app)
+    .post(`/api/sessions/${convSessionId}/turn`)
+    .set('Authorization', `Bearer ${nurseToken}`)
+    .send({ text: secretUtterance, confidence: 0.94, questionId: 'severity' });
+
+  const nurseTranscriptRes = await request(app)
+    .get(`/api/sessions/${convSessionId}/transcript`)
+    .set('Authorization', `Bearer ${nurseToken}`);
+
+  const savedTurn = nurseTranscriptRes.body.turns?.[0];
+  reportTest(
+    turnSaveRes.status === 200 &&
+      nurseTranscriptRes.status === 200 &&
+      Array.isArray(nurseTranscriptRes.body.turns) &&
+      nurseTranscriptRes.body.turns.length === 1 &&
+      savedTurn.questionId === 'severity' &&
+      savedTurn.originalTranscript === secretUtterance &&
+      savedTurn.canonicalSlots?.severity === 'high' &&
+      savedTurn.canonicalSlots?.location === 'head',
+    'SEC-38: GET /api/sessions/:id/transcript returns decrypted questionId, originalTranscript, and canonicalSlots for owning nurse'
+  );
+
+  // IDOR: Nurse B and Doctor cannot read Nurse A's transcript via nurse endpoint
+  const nurseBTokenIdor = jwt.sign(
+    { id: '00000000-0000-0000-0000-000000000999', email: 'nurseb@aarogya.in', role: 'nurse' },
+    TEST_JWT_SECRET,
+    { algorithm: 'HS256', expiresIn: '1h' }
+  );
+  const nurseBTranscriptRes = await request(app)
+    .get(`/api/sessions/${convSessionId}/transcript`)
+    .set('Authorization', `Bearer ${nurseBTokenIdor}`);
+  const docViaNurseTranscriptRes = await request(app)
+    .get(`/api/sessions/${convSessionId}/transcript`)
+    .set('Authorization', `Bearer ${doctorToken}`);
+
+  reportTest(
+    nurseBTranscriptRes.status === 403 && docViaNurseTranscriptRes.status === 403,
+    'SEC-39: IDOR blocked on GET /api/sessions/:id/transcript (Nurse B and Doctor receive 403)'
+  );
+
+  // Doctor summary detail: unconfirmed non-urgent -> 403; after confirm -> 200 with summary + turns
+  await request(app)
+    .post(`/api/sessions/${convSessionId}/summary`)
+    .set('Authorization', `Bearer ${nurseToken}`)
+    .send({});
+
+  const docBeforeConfirm = await request(app)
+    .get(`/api/doctor/summaries/${convSessionId}`)
+    .set('Authorization', `Bearer ${doctorToken}`);
+
+  await request(app)
+    .post(`/api/sessions/${convSessionId}/confirm`)
+    .set('Authorization', `Bearer ${nurseToken}`)
+    .send({ confirmed: true });
+
+  const docAfterConfirm = await request(app)
+    .get(`/api/doctor/summaries/${convSessionId}`)
+    .set('Authorization', `Bearer ${doctorToken}`);
+
+  reportTest(
+    docBeforeConfirm.status === 403 &&
+      docAfterConfirm.status === 200 &&
+      Boolean(docAfterConfirm.body.summary) &&
+      Array.isArray(docAfterConfirm.body.turns) &&
+      docAfterConfirm.body.turns.length === 1 &&
+      docAfterConfirm.body.turns[0].questionId === 'severity' &&
+      docAfterConfirm.body.turns[0].originalTranscript === secretUtterance,
+    'SEC-40: GET /api/doctor/summaries/:id enforces IDOR before confirm (403) and returns summary + full turns after confirm (200)'
+  );
+
+  // ---------------------------------------------------------------------------
+  // 23. Optional Machine Translation Endpoint (/api/translate)
+  // ---------------------------------------------------------------------------
+  const prevTransKey = process.env.TRANSLATE_API_KEY;
+  delete process.env.TRANSLATE_API_KEY;
+  const translateNoKeyRes = await request(app)
+    .post('/api/translate')
+    .set('Authorization', `Bearer ${doctorToken}`)
+    .send({ text: secretUtterance, sourceLang: 'hi', targetLang: 'en' });
+  const translateInvalidLenRes = await request(app)
+    .post('/api/translate')
+    .set('Authorization', `Bearer ${doctorToken}`)
+    .send({ text: 'x'.repeat(2001), sourceLang: 'hi', targetLang: 'en' });
+  if (prevTransKey !== undefined) process.env.TRANSLATE_API_KEY = prevTransKey;
+
+  reportTest(
+    translateNoKeyRes.status === 501 &&
+      translateNoKeyRes.body.error === 'key not set' &&
+      translateInvalidLenRes.status === 400,
+    'SEC-41: POST /api/translate returns 501 {"error":"key not set"} without key and validates input length (400)'
+  );
+
+  reportTest(
+    !capturedLogs.includes('SECRET_CONV_991'),
+    'SEC-42: Zero patient transcript text leaked into server stdout logs across turn, transcript, summary, and translate'
+  );
+
   originalConsoleLog('\n===============================================================');
   originalConsoleLog(` ALL SECURITY TESTS PASSED: ${passedTests} / ${totalTests} (100%)`);
   originalConsoleLog('===============================================================\n');

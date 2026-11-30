@@ -1,9 +1,11 @@
 const hindi = require('./hindi');
 const tamil = require('./tamil');
+const english = require('./english');
 
 const languages = {
   hi: hindi,
-  ta: tamil
+  ta: tamil,
+  en: english
 };
 
 function getLanguageConfig(langCode) {

@@ -1,6 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button, KeyButton, Card, StatusBanner, COLORS, TYPE_SCALE } from '../ui';
-import { createSession, deleteSession, getAuthSession } from './apiClient';
+import { createSession, deleteSession, fetchSessionTranscript, translateTranscript, getAuthSession } from './apiClient';
+import { renderQuestion, renderSlotValue, renderSummary } from '../../../voice-core/src/voiceCore.mjs';
+
+const NURSE_VIEW_LANGS = [
+  { code: 'en', label: 'English' },
+  { code: 'hi', label: 'हिन्दी' },
+  { code: 'ta', label: 'தமிழ்' }
+];
 
 function StatusChip({ label, tone = 'active' }) {
   const styles = {
@@ -46,10 +53,48 @@ export function NurseScreen({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteMessage, setDeleteMessage] = useState(null);
   const [localSession, setLocalSession] = useState(activeSession);
+  const [viewLang, setViewLang] = useState(activeSession?.language || summaries[0]?.intakeLanguage || 'hi');
+  const [transcriptTurns, setTranscriptTurns] = useState([]);
+  const [translations, setTranslations] = useState({});
 
   const { isDemoMode, token, user: authUser } = getAuthSession();
   const displayUser = propUser || authUser;
   const nurseName = displayUser?.name || 'Nurse Station';
+
+  const activeSessionId = localSession?.sessionId || summaries[0]?.sessionId || null;
+
+  useEffect(() => {
+    let mounted = true;
+    if (!activeSessionId || !token) return;
+    fetchSessionTranscript(activeSessionId)
+      .then((res) => {
+        if (mounted && Array.isArray(res?.turns)) {
+          setTranscriptTurns(res.turns);
+        }
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, [activeSessionId, token]);
+
+  const handleTranslateTurn = async (turn) => {
+    const key = `${activeSessionId || 'local'}-${turn.turnIndex}-${viewLang}`;
+    try {
+      const res = await translateTranscript(
+        turn.originalTranscript,
+        localSession?.language || summaries[0]?.intakeLanguage || 'hi',
+        viewLang
+      );
+      setTranslations(prev => ({
+        ...prev,
+        [key]: { text: res.translatedText, label: res.label || 'machine translated, verify with patient' }
+      }));
+    } catch (err) {
+      const msg = err?.status === 501 || /key not set/i.test(err?.message || '')
+        ? 'Machine translation not configured'
+        : (err?.message || 'Machine translation not configured');
+      setTranslations(prev => ({ ...prev, [key]: { error: msg } }));
+    }
+  };
 
   const handleStartNewPatient = async () => {
     setError(null);
@@ -322,7 +367,7 @@ export function NurseScreen({
                 size="lg"
                 onClick={() => {
                   if (correctionText.trim()) {
-                    setLocalSession(prev => ({ ...(prev || { tokenNumber: 'A-102' }), correctedTranscript: correctionText.trim() }));
+                    setLocalSession(prev => ({ ...(prev || { language: selectedLang }), correctedTranscript: correctionText.trim() }));
                     setCorrectionText('');
                   }
                 }}
@@ -365,7 +410,7 @@ export function NurseScreen({
                     size="lg"
                     onClick={() => {
                       if (typedFallback.trim()) {
-                        setLocalSession(prev => ({ ...(prev || { tokenNumber: 'A-102' }), lastTypedFallback: typedFallback.trim() }));
+                        setLocalSession(prev => ({ ...(prev || { language: selectedLang }), lastTypedFallback: typedFallback.trim() }));
                         setTypedFallback('');
                       }
                     }}
@@ -395,6 +440,77 @@ export function NurseScreen({
             )}
           </div>
         </Card>
+
+        {/* Full Conversation & Structured Summary for Nurse's Own Session */}
+        {(transcriptTurns.length > 0 || summaries.length > 0) && (() => {
+          const activeSummary = summaries[0] || null;
+          const displayTurns = transcriptTurns.length > 0 ? transcriptTurns : (activeSummary?.turns || []);
+          const rendered = activeSummary ? renderSummary(activeSummary, viewLang) : null;
+          return (
+            <div style={{ marginTop: '1.25rem' }}>
+              <Card elevation={1} title={`Session Conversation${activeSummary?.tokenNumber ? ` — Token #${activeSummary.tokenNumber}` : ''}`}>
+                <div style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
+                  {NURSE_VIEW_LANGS.map((l) => (
+                    <Button
+                      key={l.code}
+                      variant={viewLang === l.code ? 'primary' : 'secondary'}
+                      size="lg"
+                      onClick={() => setViewLang(l.code)}
+                    >
+                      {l.label}
+                    </Button>
+                  ))}
+                </div>
+
+                {rendered && (
+                  <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.65rem', margin: '0 0 1rem 0' }}>
+                    {Object.values(rendered.fields).map((f) => (
+                      <div key={f.label} style={{ padding: '0.55rem 0.75rem', backgroundColor: COLORS.bgInset, borderRadius: '8px', border: `1px solid ${COLORS.borderCard}` }}>
+                        <dt style={{ fontSize: '0.75rem', fontWeight: '800', color: COLORS.textSecondary }}>{f.label}</dt>
+                        <dd style={{ margin: '0.15rem 0 0 0', fontSize: '0.95rem', fontWeight: '700', color: COLORS.ink }}>{f.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+
+                {displayTurns.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                    {displayTurns.map((t, idx) => {
+                      const tKey = `${activeSessionId || 'local'}-${t.turnIndex}-${viewLang}`;
+                      const tr = translations[tKey];
+                      const slotParts = t.canonicalSlots
+                        ? Object.entries(t.canonicalSlots).map(([k, v]) => renderSlotValue(k === 'location' ? 'bodyLocation' : k, v, viewLang)).filter(Boolean)
+                        : [];
+                      return (
+                        <div key={`${t.turnIndex}-${idx}`} style={{ padding: '0.75rem', backgroundColor: COLORS.bgInset, borderRadius: '10px', border: `1px solid ${COLORS.borderCard}` }}>
+                          <div style={{ fontSize: '0.85rem', fontWeight: '800', color: COLORS.textSecondary, marginBottom: '0.2rem' }}>
+                            {idx + 1}. {renderQuestion(t.questionId, viewLang)}
+                          </div>
+                          <div style={{ fontSize: '0.98rem', fontWeight: '700', color: COLORS.ink }}>
+                            <span style={{ color: COLORS.textSecondary }}>Patient said: </span>
+                            {t.originalTranscript}
+                          </div>
+                          {slotParts.length > 0 && (
+                            <div style={{ fontSize: '0.88rem', fontWeight: '700', color: COLORS.teal, marginTop: '0.2rem' }}>
+                              {rendered?.labels?.structuredValue || 'Structured'}: {slotParts.join(' • ')}
+                            </div>
+                          )}
+                          <div style={{ marginTop: '0.4rem', display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <Button variant="secondary" size="lg" onClick={() => handleTranslateTurn(t)}>
+                              Translate
+                            </Button>
+                            {tr?.error && <span style={{ fontSize: '0.85rem', fontWeight: '700', color: COLORS.textSecondary }}>{tr.error}</span>}
+                            {tr?.text && <span style={{ fontSize: '0.88rem', fontWeight: '700', color: COLORS.ink }}>{tr.text} <em>({tr.label})</em></span>}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

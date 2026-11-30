@@ -1,10 +1,10 @@
 // Main exports for @aarogya-vani/voice-core (pure JS, zero dependencies)
 const { languages, getLanguageConfig, registerLanguage } = require('./languages');
 const { RED_FLAGS, detectRedFlags } = require('./redFlags');
-const { extractSlots } = require('./slotExtractor');
+const { extractSlots, toCanonicalSlots, extractCanonicalSlots } = require('./slotExtractor');
 const { parseYesNo } = require('./yesNoParser');
 const { nextQuestion, processTurn } = require('./questionFlow');
-const { buildSummary, buildReadback } = require('./summaryBuilder');
+const { buildSummary, buildReadback, renderQuestion, renderSlotValue, renderSummary } = require('./summaryBuilder');
 
 module.exports = {
   languages,
@@ -13,9 +13,14 @@ module.exports = {
   RED_FLAGS,
   detectRedFlags,
   extractSlots,
+  toCanonicalSlots,
+  extractCanonicalSlots,
   parseYesNo,
   nextQuestion,
   processTurn,
   buildSummary,
-  buildReadback
+  buildReadback,
+  renderQuestion,
+  renderSlotValue,
+  renderSummary
 };

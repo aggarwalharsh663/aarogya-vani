@@ -18,9 +18,11 @@ const hindiCode = fs.readFileSync(path.join(srcDir, 'languages/hindi.js'), 'utf8
   .replace(/module\.exports\s*=\s*/, 'const hindi = ');
 const tamilCode = fs.readFileSync(path.join(srcDir, 'languages/tamil.js'), 'utf8')
   .replace(/module\.exports\s*=\s*/, 'const tamil = ');
+const englishCode = fs.readFileSync(path.join(srcDir, 'languages/english.js'), 'utf8')
+  .replace(/module\.exports\s*=\s*/, 'const english = ');
 
 const langIndexCode = `
-const languages = { hi: hindi, ta: tamil };
+const languages = { hi: hindi, ta: tamil, en: english };
 function getLanguageConfig(langCode) {
   if (!langCode || typeof langCode !== 'string') return languages.hi;
   const code = langCode.trim().toLowerCase().slice(0, 2);
@@ -63,6 +65,8 @@ ${hindiCode}
 
 ${tamilCode}
 
+${englishCode}
+
 ${langIndexCode}
 
 ${yesNoCode}
@@ -82,11 +86,16 @@ export {
   RED_FLAGS,
   detectRedFlags,
   extractSlots,
+  toCanonicalSlots,
+  extractCanonicalSlots,
   parseYesNo,
   nextQuestion,
   processTurn,
   buildSummary,
-  buildReadback
+  buildReadback,
+  renderQuestion,
+  renderSlotValue,
+  renderSummary
 };
 
 export default {
@@ -96,11 +105,16 @@ export default {
   RED_FLAGS,
   detectRedFlags,
   extractSlots,
+  toCanonicalSlots,
+  extractCanonicalSlots,
   parseYesNo,
   nextQuestion,
   processTurn,
   buildSummary,
-  buildReadback
+  buildReadback,
+  renderQuestion,
+  renderSlotValue,
+  renderSummary
 };
 `;
 

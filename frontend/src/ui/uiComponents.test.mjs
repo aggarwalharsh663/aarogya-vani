@@ -163,8 +163,10 @@ test('UI-09: DoctorScreen renders empty, loading, error, and populated urgent su
   assert.ok(populatedHtml.includes('Token #A-105'));
   assert.ok(populatedHtml.includes('URGENT / आपातकालीन'));
   assert.ok(populatedHtml.includes('This is intake, not medical advice'));
-  assert.ok(populatedHtml.includes('English Summary'));
-  assert.ok(populatedHtml.includes('Regional'));
+  assert.ok(populatedHtml.includes('English'));
+  assert.ok(populatedHtml.includes('हिन्दी'));
+  assert.ok(populatedHtml.includes('தமிழ்'));
+  assert.ok(populatedHtml.includes('Conversation'));
 });
 
 test('UI-10: UnsupportedBrowserScreen displays "Please open this app in Google Chrome" and sample button', () => {

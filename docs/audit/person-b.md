@@ -18,10 +18,12 @@
 | **SEC-B07** | `voice-core/src/redFlags.js` | **Critical** | Missed emergency red flags across scripts | Dual keyword + compound trigger matching across English, Devanagari, Hinglish, Tamil script, and Tanglish | `voice-core/tests/voiceCore.test.js` — `VC-14` through `VC-19` |
 | **SEC-B08** | `frontend/src/voice/useSpeechRecognition.js` | **Medium** | Microphone permission denial (`not-allowed`) without clear user feedback | Emits localized mic-denial notice and enables nurse-assisted typing fallback | `frontend/src/voice/voice.test.mjs` — `VHOOK-04: Mic denial (not-allowed) emits clear localized message` |
 | **SEC-B09** | `frontend/src/voice/useSpeechRecognition.js`, `offlineEngine.js` | **High** | Patient transcript PHI leaked to browser console & dangling silence timers on unmount | Zero `console.log`/`console.info` calls with patient transcripts; `destroy()` clears silence timeout and aborts recognition | `frontend/src/voice/voice.test.mjs` — `VHOOK-13: Security - No console logging of patient transcripts and timers cleaned up on destroy` |
+| **SEC-B10** | `voice-core/src/summaryBuilder.js`, `slotExtractor.js` | **Medium** | Misleading guessed translations for unknown/unmapped clinical values | `renderQuestion`, `renderSlotValue`, `renderSummary` only translate known config entries and return original text verbatim for unmapped values | `voice-core/tests/voiceCore.test.js` — `VC-36`, `VC-37`, `VC-38` |
+| **SEC-B11** | `frontend/src/voice/useSpeechSynthesis.js` | **Medium** | Mixed-language TTS / voice switching mid-session | Pins TTS voice once per language per session; `sanitizeTtsText` strips English nurse guidance | `frontend/src/voice/voice.test.mjs` — `VHOOK-17` through `VHOOK-24` |
 
 ---
 
 ### Verification Summary
-- **Voice-Core Unit Test Suite**: `voice-core/tests/voiceCore.test.js` — `33 / 33 Passed (100%)`
-- **Frontend Voice Mocked Speech API Suite**: `frontend/src/voice/voice.test.mjs` — `13 / 13 Passed (100%)`
+- **Voice-Core Unit Test Suite**: `voice-core/tests/voiceCore.test.js` — `38 / 38 Passed (100%)`
+- **Frontend Voice Mocked Speech API Suite**: `frontend/src/voice/voice.test.mjs` — `24 / 24 Passed (100%)`
 - **Dependency Audit**: `npm audit --audit-level=low` in `/voice-core` — `0 vulnerabilities`

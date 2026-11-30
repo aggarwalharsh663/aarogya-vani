@@ -98,6 +98,63 @@ const hindi = {
       shortText: 'पुरानी बीमारी'
     }
   ],
+  summaryFieldLabels: {
+    chiefComplaint: 'मुख्य समस्या',
+    duration: 'अवधि',
+    severity: 'गंभीरता',
+    bodyLocation: 'शरीर का स्थान',
+    fever: 'बुखार',
+    vomiting: 'उल्टी',
+    medicinesTaken: 'ली गई दवाइयाँ',
+    existingIllnesses: 'पुरानी बीमारियाँ',
+    redFlags: 'आपातकालीन संकेत',
+    patientSaid: 'मरीज़ ने कहा',
+    structuredValue: 'दर्ज विवरण'
+  },
+  slotLabels: {
+    severity: {
+      low: 'थोड़ा',
+      medium: 'मध्यम',
+      high: 'बहुत ज्यादा',
+      unknown: 'बताया नहीं'
+    },
+    bodyLocation: {
+      head: 'सिर',
+      throat: 'गला',
+      chest: 'सीना',
+      stomach: 'पेट',
+      back: 'कमर',
+      whole_body: 'पूरा बदन',
+      limbs: 'पैर और जोड़',
+      arms: 'हाथ',
+      unknown: 'बताया नहीं'
+    },
+    fever: {
+      yes: 'हाँ',
+      high: 'तेज बुखार',
+      chills: 'कंपकंपी के साथ बुखार',
+      high_chills: 'कंपकंपी के साथ तेज बुखार',
+      no: 'नहीं',
+      unknown: 'बताया नहीं'
+    },
+    vomiting: {
+      yes: 'हाँ',
+      no: 'नहीं',
+      unknown: 'बताया नहीं'
+    },
+    medicinesTaken: {
+      none: 'कोई दवा नहीं ली',
+      unknown: 'कोई दवा नहीं'
+    },
+    existingIllnesses: {
+      none: 'कोई नहीं',
+      unknown: 'कोई नहीं',
+      diabetes: 'शुगर (मधुमेह)',
+      bp: 'बीपी (उच्च रक्तचाप)',
+      asthma: 'सांस / दमा की बीमारी',
+      heart: 'दिल की बीमारी'
+    }
+  },
   formatReadback: (s) => {
     const parts = [];
     if (s.complaint) parts.push(`लक्षण ${s.complaint}`);
@@ -208,6 +265,63 @@ const tamil = {
       shortText: 'பழைய நோய்கள்'
     }
   ],
+  summaryFieldLabels: {
+    chiefComplaint: 'முக்கிய பிரச்சனை',
+    duration: 'கால அளவு',
+    severity: 'தீவிரம்',
+    bodyLocation: 'உடல் பகுதி',
+    fever: 'காய்ச்சல்',
+    vomiting: 'வாந்தி',
+    medicinesTaken: 'எடுத்த மருந்துகள்',
+    existingIllnesses: 'பழைய நோய்கள்',
+    redFlags: 'அவசர அறிகுறிகள்',
+    patientSaid: 'நோயாளி கூறியது',
+    structuredValue: 'பதிவு செய்த விவரம்'
+  },
+  slotLabels: {
+    severity: {
+      low: 'குறைவு',
+      medium: 'நடுத்தரம்',
+      high: 'மிக அதிகம்',
+      unknown: 'குறிப்பிடவில்லை'
+    },
+    bodyLocation: {
+      head: 'தலை',
+      throat: 'தொண்டை',
+      chest: 'நெஞ்சு',
+      stomach: 'வயிறு',
+      back: 'முதுகு',
+      whole_body: 'முழு உடல்',
+      limbs: 'கால் மற்றும் மூட்டு',
+      arms: 'கை',
+      unknown: 'குறிப்பிடவில்லை'
+    },
+    fever: {
+      yes: 'ஆம்',
+      high: 'அதிக காய்ச்சல்',
+      chills: 'நடுக்கத்துடன் காய்ச்சல்',
+      high_chills: 'நடுக்கத்துடன் அதிக காய்ச்சல்',
+      no: 'இல்லை',
+      unknown: 'குறிப்பிடவில்லை'
+    },
+    vomiting: {
+      yes: 'ஆம்',
+      no: 'இல்லை',
+      unknown: 'குறிப்பிடவில்லை'
+    },
+    medicinesTaken: {
+      none: 'மருந்து எதுவும் எடுக்கவில்லை',
+      unknown: 'மருந்து இல்லை'
+    },
+    existingIllnesses: {
+      none: 'ஏதுமில்லை',
+      unknown: 'ஏதுமில்லை',
+      diabetes: 'சர்க்கரை நோய்',
+      bp: 'இரத்த அழுத்தம் (BP)',
+      asthma: 'ஆஸ்துமா / மூச்சுத் திணறல்',
+      heart: 'இதய நோய்'
+    }
+  },
   formatReadback: (s) => {
     const parts = [];
     if (s.complaint) parts.push(`பிரச்சனை ${s.complaint}`);
@@ -221,8 +335,116 @@ const tamil = {
 };
 
 
+// English language configuration for Aarogya Vani (Doctor / Nurse display & rendering)
+// Adding a new language only requires creating a config file with this structure.
+const english = {
+  code: 'en',
+  name: 'English',
+  speechLocale: 'en-IN',
+  questions: [
+    {
+      id: 'chiefComplaint',
+      text: 'What is your main health problem?',
+      shortText: 'Chief complaint'
+    },
+    {
+      id: 'duration',
+      text: 'How many days or hours has this problem lasted?',
+      shortText: 'Duration'
+    },
+    {
+      id: 'severity',
+      text: 'How severe is the pain or discomfort? (Mild, Moderate, or Severe)',
+      shortText: 'Severity'
+    },
+    {
+      id: 'bodyLocation',
+      text: 'Which part of the body is affected?',
+      shortText: 'Body location'
+    },
+    {
+      id: 'fever',
+      text: 'Have you had fever or chills?',
+      shortText: 'Fever'
+    },
+    {
+      id: 'vomiting',
+      text: 'Have you had vomiting or nausea?',
+      shortText: 'Vomiting'
+    },
+    {
+      id: 'medicinesTaken',
+      text: 'Have you taken any medicines or tablets for this?',
+      shortText: 'Medicines taken'
+    },
+    {
+      id: 'existingIllnesses',
+      text: 'Do you have any existing conditions like diabetes, BP, or breathing problems?',
+      shortText: 'Existing illnesses'
+    }
+  ],
+  summaryFieldLabels: {
+    chiefComplaint: 'Chief Complaint',
+    duration: 'Duration',
+    severity: 'Severity',
+    bodyLocation: 'Body Location',
+    fever: 'Fever',
+    vomiting: 'Vomiting',
+    medicinesTaken: 'Medicines Taken',
+    existingIllnesses: 'Existing Illnesses',
+    redFlags: 'Red Flags',
+    patientSaid: 'Patient said',
+    structuredValue: 'Structured value'
+  },
+  slotLabels: {
+    severity: {
+      low: 'Mild (Little)',
+      medium: 'Moderate (Medium)',
+      high: 'Severe (A lot)',
+      unknown: 'Not specified'
+    },
+    bodyLocation: {
+      head: 'Head',
+      throat: 'Throat',
+      chest: 'Chest',
+      stomach: 'Stomach / Abdomen',
+      back: 'Back',
+      whole_body: 'Whole body',
+      limbs: 'Legs / Joints',
+      arms: 'Arms / Hands',
+      unknown: 'Not specified'
+    },
+    fever: {
+      yes: 'Reported',
+      high: 'High fever',
+      chills: 'Fever with chills',
+      high_chills: 'High fever with chills',
+      no: 'None reported (Denied)',
+      unknown: 'Not specified'
+    },
+    vomiting: {
+      yes: 'Reported',
+      no: 'None reported (Denied)',
+      unknown: 'Not specified'
+    },
+    medicinesTaken: {
+      none: 'None taken',
+      unknown: 'None reported'
+    },
+    existingIllnesses: {
+      none: 'None reported',
+      unknown: 'None reported',
+      diabetes: 'Diabetes',
+      bp: 'High Blood Pressure (BP)',
+      asthma: 'Asthma / Breathing difficulty',
+      heart: 'Heart condition'
+    }
+  }
+};
 
-const languages = { hi: hindi, ta: tamil };
+
+
+const languages = { hi: hindi, ta: tamil, en: english };
 function getLanguageConfig(langCode) {
   if (!langCode || typeof langCode !== 'string') return languages.hi;
   const code = langCode.trim().toLowerCase().slice(0, 2);
@@ -528,6 +750,75 @@ function extractSlots(text, lang = 'hi') {
   if (existingIllnesses) slots.existingIllnesses = existingIllnesses;
 
   return slots;
+}
+
+/**
+ * Converts extracted slot values into language-neutral canonical codes
+ * (e.g. severity: low|medium|high, location: head|chest|..., fever/vomiting: yes|no).
+ */
+function toCanonicalSlots(slots = {}) {
+  if (!slots || typeof slots !== 'object') return {};
+  const canonical = {};
+
+  if (slots.duration) {
+    canonical.duration = slots.duration;
+  }
+
+  if (slots.severity) {
+    const s = String(slots.severity);
+    if (/Severe|A lot/i.test(s)) canonical.severity = 'high';
+    else if (/Moderate|Medium/i.test(s)) canonical.severity = 'medium';
+    else if (/Mild|Little/i.test(s)) canonical.severity = 'low';
+    else canonical.severity = s;
+  }
+
+  if (slots.bodyLocation) {
+    const locMap = {
+      Head: 'head',
+      Throat: 'throat',
+      Chest: 'chest',
+      'Stomach / Abdomen': 'stomach',
+      Back: 'back',
+      'Whole body': 'whole_body',
+      'Legs / Joints': 'limbs',
+      'Arms / Hands': 'arms'
+    };
+    const parts = String(slots.bodyLocation).split(',').map(p => p.trim()).filter(Boolean);
+    canonical.location = parts.map(p => locMap[p] || p).join(', ');
+  }
+
+  if (slots.fever) {
+    const f = String(slots.fever);
+    if (/Denied/i.test(f)) canonical.fever = 'no';
+    else if (/High fever with chills/i.test(f)) canonical.fever = 'high_chills';
+    else if (/Fever with chills/i.test(f)) canonical.fever = 'chills';
+    else if (/High fever/i.test(f)) canonical.fever = 'high';
+    else if (/Reported/i.test(f)) canonical.fever = 'yes';
+    else canonical.fever = f;
+  }
+
+  if (slots.vomiting) {
+    const v = String(slots.vomiting);
+    if (/Denied/i.test(v)) canonical.vomiting = 'no';
+    else if (/Reported/i.test(v)) canonical.vomiting = 'yes';
+    else canonical.vomiting = v;
+  }
+
+  if (slots.medicinesTaken) {
+    canonical.medicinesTaken = /None taken/i.test(slots.medicinesTaken) ? 'none' : slots.medicinesTaken;
+  }
+
+  if (slots.existingIllnesses) {
+    canonical.existingIllnesses = /Denied|None reported/i.test(slots.existingIllnesses)
+      ? 'none'
+      : slots.existingIllnesses;
+  }
+
+  return canonical;
+}
+
+function extractCanonicalSlots(text, lang = 'hi') {
+  return toCanonicalSlots(extractSlots(text, lang));
 }
 
 // Red-flag detection rules for emergency medical referral
@@ -1017,6 +1308,172 @@ function buildSummary({
   };
 }
 
+/**
+ * Renders a question prompt in the requested language ('en', 'hi', 'ta', or any registered config).
+ * Unknown question IDs return the original questionId text, never a guess.
+ */
+function renderQuestion(questionId, lang = 'en') {
+  if (!questionId || typeof questionId !== 'string') return '';
+  const cfg = getLanguageConfig(lang);
+  const questions = Array.isArray(cfg?.questions) ? cfg.questions : [];
+  const match = questions.find(q => q.id === questionId);
+  return match ? match.text : questionId;
+}
+
+/**
+ * Renders a canonical or legacy slot value in the requested language using only the language config.
+ * Unknown or unmapped values return the original code/text unchanged, never a guess.
+ */
+function renderSlotValue(slot, code, lang = 'en') {
+  if (code === undefined || code === null || code === '') {
+    const cfg = getLanguageConfig(lang);
+    return cfg?.slotLabels?.[slot]?.unknown || 'Not specified';
+  }
+  const raw = String(code).trim();
+  if (!raw) return '';
+
+  const cfg = getLanguageConfig(lang);
+  const targetLang = cfg?.code || 'en';
+  const slotMap = cfg?.slotLabels?.[slot] || {};
+
+  // 1. Direct lookup by canonical code (e.g. severity: 'low'|'medium'|'high', location: 'chest')
+  if (Object.prototype.hasOwnProperty.call(slotMap, raw)) {
+    return slotMap[raw];
+  }
+
+  // 2. Map common legacy/English values to canonical keys, then look up in target config
+  const legacyToCode = {
+    severity: [
+      [/^mild|little$/i, 'low'],
+      [/^moderate|medium$/i, 'medium'],
+      [/^severe|a lot$/i, 'high'],
+      [/^not specified$/i, 'unknown']
+    ],
+    bodyLocation: [
+      [/^head$/i, 'head'],
+      [/^throat$/i, 'throat'],
+      [/^chest$/i, 'chest'],
+      [/^stomach \/ abdomen$/i, 'stomach'],
+      [/^back$/i, 'back'],
+      [/^whole body$/i, 'whole_body'],
+      [/^legs \/ joints$/i, 'limbs'],
+      [/^arms \/ hands$/i, 'arms'],
+      [/^not specified$/i, 'unknown']
+    ],
+    fever: [
+      [/^reported$/i, 'yes'],
+      [/^high fever with chills$/i, 'high_chills'],
+      [/^fever with chills$/i, 'chills'],
+      [/^high fever$/i, 'high'],
+      [/^none reported \(denied\)$/i, 'no'],
+      [/^none reported|not specified$/i, 'unknown']
+    ],
+    vomiting: [
+      [/^reported$/i, 'yes'],
+      [/^none reported \(denied\)$/i, 'no'],
+      [/^none reported|not specified$/i, 'unknown']
+    ],
+    medicinesTaken: [
+      [/^none taken$/i, 'none'],
+      [/^none reported|not specified$/i, 'unknown']
+    ],
+    existingIllnesses: [
+      [/^none reported \(denied\)|none reported|not specified$/i, 'none']
+    ]
+  };
+
+  // Handle multi-part bodyLocation / location (e.g. "head, chest" or "Head, Chest")
+  if (slot === 'bodyLocation' || slot === 'location') {
+    const locMap = cfg?.slotLabels?.bodyLocation || {};
+    if (raw.includes(',')) {
+      const parts = raw.split(',').map(p => p.trim()).filter(Boolean);
+      const rendered = parts.map(p => renderSlotValue('bodyLocation', p, lang));
+      return rendered.join(', ');
+    }
+    if (Object.prototype.hasOwnProperty.call(locMap, raw)) return locMap[raw];
+    for (const [re, canon] of legacyToCode.bodyLocation) {
+      if (re.test(raw) && Object.prototype.hasOwnProperty.call(locMap, canon)) {
+        return locMap[canon];
+      }
+    }
+    return raw; // Unknown location -> original text
+  }
+
+  // Handle duration via localizeDuration for hi/ta, or keep English for en
+  if (slot === 'duration') {
+    if (raw === 'Not specified' && cfg?.slotLabels?.severity?.unknown) {
+      return cfg.slotLabels.severity.unknown;
+    }
+    if (targetLang === 'hi' || targetLang === 'ta') {
+      const localized = localizeDuration(raw, targetLang);
+      if (localized) return localized;
+    }
+    return raw;
+  }
+
+  const rules = legacyToCode[slot] || [];
+  for (const [re, canon] of rules) {
+    if (re.test(raw) && Object.prototype.hasOwnProperty.call(slotMap, canon)) {
+      return slotMap[canon];
+    }
+  }
+
+  // Unknown or unmapped value -> return original text, never a guess
+  return raw;
+}
+
+/**
+ * Renders a structured summary in the requested language ('en', 'hi', 'ta', or registered config).
+ */
+function renderSummary(summary = {}, lang = 'en') {
+  const cfg = getLanguageConfig(lang);
+  const labels = cfg?.summaryFieldLabels || {};
+  const assoc = summary?.associatedSymptoms && typeof summary.associatedSymptoms === 'object'
+    ? summary.associatedSymptoms
+    : {};
+
+  return {
+    lang: cfg?.code || lang,
+    labels,
+    fields: {
+      chiefComplaint: {
+        label: labels.chiefComplaint || 'Chief Complaint',
+        value: summary.chiefComplaint && summary.chiefComplaint !== 'Not reported'
+          ? summary.chiefComplaint
+          : (cfg?.slotLabels?.severity?.unknown || 'Not reported')
+      },
+      duration: {
+        label: labels.duration || 'Duration',
+        value: renderSlotValue('duration', summary.duration, lang)
+      },
+      severity: {
+        label: labels.severity || 'Severity',
+        value: renderSlotValue('severity', summary.severity, lang)
+      },
+      bodyLocation: {
+        label: labels.bodyLocation || 'Body Location',
+        value: renderSlotValue('bodyLocation', summary.bodyLocation || summary.location, lang)
+      },
+      fever: {
+        label: labels.fever || 'Fever',
+        value: renderSlotValue('fever', assoc.fever || summary.fever, lang)
+      },
+      vomiting: {
+        label: labels.vomiting || 'Vomiting',
+        value: renderSlotValue('vomiting', assoc.vomiting || summary.vomiting, lang)
+      },
+      medicinesTaken: {
+        label: labels.medicinesTaken || 'Medicines Taken',
+        value: renderSlotValue('medicinesTaken', summary.medicinesTaken, lang)
+      },
+      existingIllnesses: {
+        label: labels.existingIllnesses || 'Existing Illnesses',
+        value: renderSlotValue('existingIllnesses', summary.existingIllnesses || summary.history, lang)
+      }
+    }
+  };
+}
+
 export {
   languages,
   getLanguageConfig,
@@ -1024,11 +1481,16 @@ export {
   RED_FLAGS,
   detectRedFlags,
   extractSlots,
+  toCanonicalSlots,
+  extractCanonicalSlots,
   parseYesNo,
   nextQuestion,
   processTurn,
   buildSummary,
-  buildReadback
+  buildReadback,
+  renderQuestion,
+  renderSlotValue,
+  renderSummary
 };
 
 export default {
@@ -1038,9 +1500,14 @@ export default {
   RED_FLAGS,
   detectRedFlags,
   extractSlots,
+  toCanonicalSlots,
+  extractCanonicalSlots,
   parseYesNo,
   nextQuestion,
   processTurn,
   buildSummary,
-  buildReadback
+  buildReadback,
+  renderQuestion,
+  renderSlotValue,
+  renderSummary
 };

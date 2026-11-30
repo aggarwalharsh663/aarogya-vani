@@ -131,9 +131,17 @@ async function run() {
 
     await page.getByRole('heading', { name: /Doctor Intake Dashboard/i }).waitFor({ timeout: 5000 });
     assert.equal(await page.getByText('SAMPLE DATA').count(), 0);
+    // Verify language switch English -> हिन्दी re-renders labels and conversation
+    await page.getByText('Chief Complaint').first().waitFor({ timeout: 3000 });
+    await page.getByText('Patient said:').first().waitFor({ timeout: 3000 });
+    await page.getByRole('button', { name: 'हिन्दी' }).click();
+    await page.getByText('मुख्य समस्या').first().waitFor({ timeout: 3000 });
+    await page.getByText('गंभीरता').first().waitFor({ timeout: 3000 });
+    axeViolations.push(...(await auditScreen(page, 'DoctorScreen-Hindi')));
+    await page.getByRole('button', { name: 'English' }).click();
     axeViolations.push(...(await auditScreen(page, 'DoctorScreen')));
     await captureBothWidths(page, 'doctor');
-    console.log('  ✓ PASS [E2E-01]: REAL mode, 2s nurse lock, and all patient/nurse/doctor screens verified.');
+    console.log('  ✓ PASS [E2E-01]: REAL mode, 2s nurse lock, language switch, and all patient/nurse/doctor screens verified.');
     await context.close();
 
     // E2E-02: SAMPLE mode ("Sample patient")
@@ -197,11 +205,39 @@ async function run() {
     console.log('  ✓ PASS [E2E-05]: WebGL-disabled fallback activated CSS mic (0 canvas elements).');
     await noGlCtx.close();
 
+    // E2E-06: Two consecutive "New Patient" runs get different tokens on Patient, Nurse, and Doctor screens
+    console.log('[E2E-06] Testing two consecutive New Patient sessions get unique tokens...');
+    const tokCtx = await browser.newContext();
+    const tokPage = await tokCtx.newPage();
+    attachListeners(tokPage);
+    await tokPage.goto(BASE_URL, { waitUntil: 'networkidle' });
+    await tokPage.getByRole('button', { name: /Try the demo/i }).click();
+    await tokPage.getByRole('heading', { name: /Nurse Dashboard/i }).waitFor({ timeout: 5000 });
+
+    // Patient 1
+    await tokPage.getByRole('button', { name: /New Patient/i }).click();
+    await tokPage.getByRole('button', { name: /सहमत हूँ/i }).waitFor({ timeout: 5000 });
+    const token1Text = (await tokPage.locator('text=/#A-\\d+/').first().textContent()).trim();
+    const lock1 = tokPage.getByRole('button', { name: /Hold 2 seconds for nurse controls/i });
+    await lock1.dispatchEvent('pointerdown');
+    await tokPage.waitForTimeout(2150);
+    await lock1.dispatchEvent('pointerup');
+    await tokPage.getByRole('button', { name: /Nurse Dashboard/i }).click();
+    await tokPage.getByRole('heading', { name: /Nurse Dashboard/i }).waitFor({ timeout: 5000 });
+
+    // Patient 2
+    await tokPage.getByRole('button', { name: /New Patient/i }).click();
+    await tokPage.getByRole('button', { name: /सहमत हूँ/i }).waitFor({ timeout: 5000 });
+    const token2Text = (await tokPage.locator('text=/#A-\\d+/').first().textContent()).trim();
+    assert.notEqual(token1Text, token2Text, `Consecutive patients must get unique tokens, got ${token1Text} and ${token2Text}`);
+    console.log(`  ✓ PASS [E2E-06]: Consecutive New Patient runs assigned unique tokens (${token1Text} vs ${token2Text}).`);
+    await tokCtx.close();
+
     console.log('\nLoaded JS bundles from http://localhost:3000:', Array.from(loadedBundles).join(', '));
     assert.equal(axeViolations.length, 0, `Found ${axeViolations.length} axe-core violation(s)`);
     assert.equal(consoleErrors.length, 0, `Console errors detected: ${consoleErrors.join(' | ')}`);
     assert.equal(pageErrors.length, 0, `Page errors detected: ${pageErrors.join(' | ')}`);
-    console.log('Console errors: 0 | Page errors: 0 | Axe violations: 0\nALL PLAYWRIGHT E2E & AXE CHECKS PASSED (5 / 5)');
+    console.log('Console errors: 0 | Page errors: 0 | Axe violations: 0\nALL PLAYWRIGHT E2E & AXE CHECKS PASSED (6 / 6)');
   } finally {
     await browser.close();
   }

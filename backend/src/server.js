@@ -137,6 +137,7 @@ const authRouter = require('./routes/auth');
 const sessionsRouter = require('./routes/sessions');
 const doctorRouter = require('./routes/doctor');
 const speechRouter = require('./routes/speech');
+const translateRouter = require('./routes/translate');
 
 app.use('/api', healthRouter);
 app.use('/health', healthRouter); // alias
@@ -146,6 +147,7 @@ app.use('/api/sessions', sessionsRouter);
 app.use('/sessions', sessionsRouter); // alias
 app.use('/api/doctor', doctorRouter);
 app.use('/api', speechRouter); // /api/stt and /api/tts
+app.use('/api/translate', translateRouter);
 
 // Serve frontend build if present, prioritizing Vite dist build
 const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');
