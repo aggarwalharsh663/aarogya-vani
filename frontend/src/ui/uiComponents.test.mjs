@@ -490,7 +490,7 @@ await (async () => {
     // UI-22: LandingScreen launch guard ignores stale earlier sample/demo click, ignores post-unmount resolution, and allows single click
     assert.equal(typeof createLandingLaunchGuard, 'function', 'createLandingLaunchGuard must be exported from LandingScreen');
 
-    // Case 1: Click Sample patient then Urgent sample while login is slow -> only Urgent sample navigates
+    // Case 1: Double-click / simultaneous click guard prevents multiple in-flight launches
     const resolvers = [];
     const navigatedSamples = [];
     let loadingStates = [];
@@ -504,11 +504,12 @@ await (async () => {
     const p2 = guard1.launchSample('tamilEmergency');
     assert.equal(loadingStates[0], true, 'Should enter loading state');
     resolvers[0]();
-    resolvers[1]();
-    await Promise.all([p1, p2]);
-    assert.deepEqual(navigatedSamples, ['tamilEmergency'], 'Only the second click (tamilEmergency) may navigate');
+    await p1;
+    await p2;
+    assert.deepEqual(navigatedSamples, ['hindiFever'], 'First click navigates; second while in-flight is rejected');
+    assert.equal(loadingStates[loadingStates.length - 1], false, 'Loading state resets to false');
 
-    // Case 2: Unmount during slow login -> does nothing
+    // Case 2: Unmount during slow login -> does not navigate
     let resolveUnmount;
     const navigatedUnmount = [];
     const guard2 = createLandingLaunchGuard({
@@ -521,18 +522,57 @@ await (async () => {
     await p3;
     assert.equal(navigatedUnmount.length, 0, 'Unmounted launch must not navigate');
 
-    // Case 3: Normal single click works
+    // Case 3: Launch success works and resets loading
     const demos = [];
+    let loadingDemo = [];
     const guard3 = createLandingLaunchGuard({
       loginFn: async () => {},
-      onStartDemo: (role, lang) => demos.push({ role, lang })
+      onStartDemo: (role, lang) => demos.push({ role, lang }),
+      onLoadingChange: (v) => loadingDemo.push(v)
     });
     await guard3.launchDemo('nurse', 'hi');
     assert.deepEqual(demos, [{ role: 'nurse', lang: 'hi' }], 'Normal single click must navigate');
+    assert.deepEqual(loadingDemo, [true, false], 'Loading must toggle true then false');
+
+    // Case 4: Launch failure resets loading state and emits error
+    let failureErrors = [];
+    let failureLoading = [];
+    const guard4 = createLandingLaunchGuard({
+      loginFn: async () => { throw new Error('Network error'); },
+      onLoadingChange: (v) => failureLoading.push(v),
+      onError: (err) => { if (err) failureErrors.push(err); }
+    });
+    await guard4.launchDemo('nurse', 'hi');
+    assert.deepEqual(failureLoading, [true, false], 'Failure must reset loading state to false');
+    assert.ok(failureErrors.length > 0 && failureErrors[failureErrors.length - 1].includes('Unable to start intake session'), 'Emits user-friendly error');
+
+    // Case 5: Launch timeout resets loading state and emits timeout error
+    let timeoutErrors = [];
+    let timeoutLoading = [];
+    const guard5 = createLandingLaunchGuard({
+      loginFn: () => new Promise((r) => setTimeout(r, 200)),
+      timeoutMs: 30,
+      onLoadingChange: (v) => timeoutLoading.push(v),
+      onError: (err) => { if (err) timeoutErrors.push(err); }
+    });
+    await guard5.launchDemo('nurse', 'hi');
+    assert.deepEqual(timeoutLoading, [true, false], 'Timeout must reset loading state to false');
+    assert.ok(timeoutErrors.length > 0 && timeoutErrors[timeoutErrors.length - 1].includes('timed out'), 'Emits timeout error');
+
+    // Case 6: React StrictMode remount recovery (reset)
+    const strictDemos = [];
+    const guard6 = createLandingLaunchGuard({
+      loginFn: async () => {},
+      onStartDemo: (role, lang) => strictDemos.push({ role, lang })
+    });
+    guard6.unmount(); // React StrictMode first unmount
+    guard6.reset();   // React StrictMode second mount restores mounted flag
+    await guard6.launchDemo('nurse', 'ta');
+    assert.deepEqual(strictDemos, [{ role: 'nurse', lang: 'ta' }], 'StrictMode remounted guard must succeed');
 
     localPassed = true;
   } catch (err) {
-    console.log(`  ✗ FAIL [${total}]: UI-22: LandingScreen launch guard prevents stale sample overwrite and post-unmount navigation\n    -> ${err.message}`);
+    console.log(`  ✗ FAIL [${total}]: UI-22: LandingScreen launch guard prevents stale sample overwrite and post-unmount navigation\n    -> ${err.stack || err.message}`);
   }
   if (localPassed) {
     passed += 1;

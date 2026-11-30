@@ -23,50 +23,96 @@ export function createLandingLaunchGuard({
   onStartDemo,
   onSelectSamplePatient,
   onLoadingChange,
-  onError
+  onError,
+  timeoutMs = 10000
 } = {}) {
   let launchId = 0;
   let mounted = true;
+  let inFlight = false;
 
   const isCurrent = (id) => mounted && id === launchId;
 
+  const reset = () => {
+    mounted = true;
+  };
+
+  const launchWithTimeout = async (fn) => {
+    let timer;
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const err = new Error('TIMEOUT');
+        err.isTimeout = true;
+        reject(err);
+      }, timeoutMs);
+    });
+    try {
+      return await Promise.race([fn(), timeoutPromise]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   const launchDemo = async (role = 'nurse', lang = null) => {
+    if (inFlight) return;
+    inFlight = true;
     const id = ++launchId;
     onError?.(null);
     onLoadingChange?.(true);
+    let success = false;
     try {
-      await loginFn();
+      await launchWithTimeout(() => loginFn());
+      if (isCurrent(id)) {
+        success = true;
+        onStartDemo?.(role, lang);
+      }
     } catch (err) {
-      if (!isCurrent(id)) return;
       if (err?.status === 403) {
-        onError?.('Demo mode is disabled on the server. Please use Staff sign in.');
+        onError?.('Demo mode is disabled on the server. Please use Staff sign in. / सर्वर पर डेमो मोड अक्षम है। / சர்வரில் டெமோ பயன்முறை முடக்கப்பட்டுள்ளது.');
+      } else if (err?.isTimeout) {
+        onError?.('Connection timed out. Please try again. / कनेक्शन समय समाप्त हो गया। कृपया पुनः प्रयास करें। / இணைப்பு நேரம் முடிந்தது. மீண்டும் முயற்சிக்கவும்.');
+      } else {
+        onError?.('Unable to start intake session. Please check your connection and try again. / सत्र शुरू करने में असमर्थ। कृपया कनेक्शन जांचें और पुनः प्रयास करें। / அமர்வைத் தொடங்க முடியவில்லை. இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.');
+      }
+    } finally {
+      inFlight = false;
+      if (isCurrent(id) || !success) {
         onLoadingChange?.(false);
-        return;
       }
     }
-    if (!isCurrent(id)) return;
-    onLoadingChange?.(false);
-    onStartDemo?.(role, lang);
   };
 
   const launchSample = async (sampleKey) => {
+    if (inFlight) return;
+    inFlight = true;
     const id = ++launchId;
     onError?.(null);
     onLoadingChange?.(true);
+    let success = false;
     try {
-      await loginFn();
-    } catch {}
-    if (!isCurrent(id)) return;
-    onLoadingChange?.(false);
-    onSelectSamplePatient?.(sampleKey);
+      await launchWithTimeout(() => loginFn());
+      if (isCurrent(id)) {
+        success = true;
+        onSelectSamplePatient?.(sampleKey);
+      }
+    } catch (err) {
+      if (err?.isTimeout) {
+        onError?.('Connection timed out. Please try again. / कनेक्शन समय समाप्त हो गया। कृपया पुनः प्रयास करें। / இணைப்பு நேரம் முடிந்தது. மீண்டும் முயற்சிக்கவும்.');
+      } else {
+        onError?.('Unable to start sample patient. Please try again. / नमूना रोगी शुरू करने में असमर्थ। कृपया पुनः प्रयास करें। / மாதிரி நோயாளியைத் தொடங்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.');
+      }
+    } finally {
+      inFlight = false;
+      if (isCurrent(id) || !success) {
+        onLoadingChange?.(false);
+      }
+    }
   };
 
   const unmount = () => {
     mounted = false;
-    launchId += 1;
   };
 
-  return { launchDemo, launchSample, unmount };
+  return { launchDemo, launchSample, unmount, reset };
 }
 
 export function LandingScreen({
@@ -91,8 +137,11 @@ export function LandingScreen({
     });
   }
 
-  useEffect(() => () => {
-    launchGuardRef.current?.unmount();
+  useEffect(() => {
+    launchGuardRef.current?.reset?.();
+    return () => {
+      launchGuardRef.current?.unmount();
+    };
   }, []);
 
   useEffect(() => {
