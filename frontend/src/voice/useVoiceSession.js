@@ -427,7 +427,17 @@ export function useVoiceSession(language = 'hi') {
       lastConfidence: lastConfidence ?? recognition.lastConfidence,
       isSpeaking: synthesis.isSpeaking,
       voicesForLangCount: synthesis.voicesForLangCount,
+      // Pinned voice details (req 7)
+      pinnedVoiceName: synthesis.selectedVoiceName || 'none',
+      pinnedVoiceURI: synthesis.selectedVoiceURI || 'none',
+      pinnedVoiceLang: synthesis.selectedVoiceLang || 'none',
+      pinnedVoiceLocal: synthesis.selectedVoiceLocal ?? null,
+      // Legacy alias kept for existing debug-panel renders
       selectedVoiceName: synthesis.selectedVoiceName || 'none',
+      // Last 5 utterances: [{voiceName, voiceURI, text, ts}]
+      utteranceLog: synthesis.utteranceLog || [],
+      // If the voice was ever switched due to disappearance, show it
+      debugVoiceSwitch: synthesis.debugSwitchLog || null,
       online: isOnline
     },
     start,

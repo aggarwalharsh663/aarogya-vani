@@ -1039,6 +1039,31 @@ export function PatientVoiceScreen({
             <li><strong>Last transcript:</strong> {debugInfo.lastTranscript || '(none)'} (conf: {debugInfo.lastConfidence ?? 'n/a'})</li>
             <li><strong>TTS speaking:</strong> {String(debugInfo.isSpeaking)}</li>
             <li><strong>TTS voices ({debugInfo.lang}):</strong> {debugInfo.voicesForLangCount} ({debugInfo.selectedVoiceName})</li>
+            <li>
+              <strong>Pinned voice:</strong> {debugInfo.pinnedVoiceName || 'none'}
+              {' | '}<strong>URI:</strong> {debugInfo.pinnedVoiceURI || 'none'}
+              {' | '}<strong>Lang:</strong> {debugInfo.pinnedVoiceLang || 'none'}
+              {' | '}<strong>localService:</strong> {debugInfo.pinnedVoiceLocal === null || debugInfo.pinnedVoiceLocal === undefined ? 'n/a' : String(debugInfo.pinnedVoiceLocal)}
+            </li>
+            {debugInfo.debugVoiceSwitch && (
+              <li>
+                <strong>Voice switch:</strong> {debugInfo.debugVoiceSwitch.reason} ({debugInfo.debugVoiceSwitch.oldURI} → {debugInfo.debugVoiceSwitch.newURI})
+              </li>
+            )}
+            <li>
+              <strong>Last 5 utterances:</strong>{' '}
+              {Array.isArray(debugInfo.utteranceLog) && debugInfo.utteranceLog.length > 0 ? (
+                <ol style={{ margin: '0.25rem 0 0 1.25rem', padding: 0 }}>
+                  {debugInfo.utteranceLog.map((u, idx) => (
+                    <li key={`${u.ts}-${idx}`}>
+                      {u.voiceName || 'unknown'} ({u.voiceURI || 'n/a'}): &ldquo;{u.text}&rdquo;
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                '(none)'
+              )}
+            </li>
             <li><strong>Browser:</strong> {debugInfo.browser}</li>
           </ul>
         </section>

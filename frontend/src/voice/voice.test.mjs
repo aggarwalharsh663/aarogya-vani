@@ -10,6 +10,8 @@ import {
   createSpeechSynthesisController,
   selectVoiceForLanguage,
   countVoicesForLanguage,
+  normaliseLang,
+  sanitizeTtsText,
   DEFAULT_SPEECH_RATE
 } from './useSpeechSynthesis.js';
 import { OfflineSpeechEngine } from './offlineEngine.js';
@@ -188,41 +190,60 @@ await runTest('VHOOK-06: Unsupported browser (no SpeechRecognition) returns "Ple
   assert.equal(errPayload.msg, 'Please open this app in Google Chrome');
 });
 
-await runTest('VHOOK-07: useSpeechSynthesis speaks at slow rate (0.85) and picks matching regional voice', async () => {
+await runTest('VHOOK-07: useSpeechSynthesis speaks at slow rate (0.85) and picks matching regional voice; sets utterance.voice on every call', async () => {
   const voices = [
-    { name: 'Google US English', lang: 'en-US' },
-    { name: 'Google हिन्दी', lang: 'hi-IN' },
-    { name: 'Google தமிழ்', lang: 'ta-IN' }
+    { name: 'Google US English', lang: 'en-US', voiceURI: 'Google US English', localService: false },
+    { name: 'Google हिन्दी', lang: 'hi-IN', voiceURI: 'Google हिन्दी', localService: false },
+    { name: 'Google தமிழ்', lang: 'ta-IN', voiceURI: 'Google தமிழ்', localService: false }
   ];
   assert.equal(selectVoiceForLanguage(voices, 'hi').name, 'Google हिन्दी');
   assert.equal(selectVoiceForLanguage(voices, 'ta').name, 'Google தமிழ்');
 
+  // normaliseLang utility
+  assert.equal(normaliseLang('hi'), 'hi-IN');
+  assert.equal(normaliseLang('hi_IN'), 'hi-IN');
+  assert.equal(normaliseLang('ta'), 'ta-IN');
+  assert.equal(normaliseLang('ta-IN'), 'ta-IN');
+
   const spokenUtterances = [];
   class MockUtterance {
-    constructor(text) { this.text = text; }
+    constructor(text) { this.text = text; this.voice = null; this.lang = ''; this.rate = 1; }
   }
   const mockSynth = {
+    speaking: false, pending: false,
     getVoices: () => voices,
     cancel: () => {},
-    speak: (u) => {
-      spokenUtterances.push(u);
-      u.onend?.();
-    }
+    speak: (u) => { spokenUtterances.push(u); u.onend?.(); }
   };
 
-  let doneCalled = false;
   const synthCtrl = createSpeechSynthesisController({
     getSynth: () => mockSynth,
     getUtteranceCtor: () => MockUtterance
   });
 
-  const res = synthCtrl.speak('नमस्ते', 'hi', () => { doneCalled = true; });
-  assert.equal(res.spoken, true);
-  assert.equal(res.hasVoice, true);
-  assert.equal(res.voiceName, 'Google हिन्दी');
+  // Speak twice — both must use the same pinned voice
+  // Await a microtask tick after each call so the async promise chain resolves
+  let doneCalled = 0;
+  synthCtrl.speak('नमस्ते', 'hi', () => { doneCalled++; });
+  await new Promise(r => setTimeout(r, 0));
+  synthCtrl.speak('आपका नाम क्या है?', 'hi', () => { doneCalled++; });
+  await new Promise(r => setTimeout(r, 0));
+
+  assert.equal(doneCalled, 2, 'Both onDone callbacks must have fired');
+  assert.equal(spokenUtterances.length, 2, 'Two utterances must have been spoken');
+  // Both utterances must use the same voice object (pinned)
+  assert.ok(spokenUtterances[0].voice !== null, 'utterance.voice must be set');
+  assert.equal(spokenUtterances[0].voice, spokenUtterances[1].voice, 'Both utterances must share the exact same pinned voice object');
+  assert.equal(spokenUtterances[0].voice.name, 'Google हिन्दी');
+  assert.equal(spokenUtterances[0].lang, 'hi-IN');
   assert.equal(spokenUtterances[0].rate, DEFAULT_SPEECH_RATE);
   assert.equal(DEFAULT_SPEECH_RATE, 0.85);
-  assert.equal(doneCalled, true);
+
+  // Pin info must report correctly
+  const pin = synthCtrl.getPinnedInfo('hi');
+  assert.ok(pin, 'Pin must exist after first speak');
+  assert.equal(pin.name, 'Google हिन्दी');
+  assert.equal(pin.voiceURI, 'Google हिन्दी');
 });
 
 await runTest('VHOOK-08: useSpeechSynthesis exposes textFallback when no voice is available', async () => {
@@ -405,8 +426,240 @@ await runTest('VHOOK-16: Prevent double-start when active and never double-fire 
   ctrl.destroy();
 });
 
+// ============================================================
+// VHOOK-17 to VHOOK-23: TTS voice pinning tests (req 1-8)
+// ============================================================
+
+// Helper: build a mock synth with configurable getVoices
+function makeMockSynth(voicesFn) {
+  return {
+    speaking: false, pending: false,
+    getVoices: voicesFn,
+    cancel: () => {},
+    speak: (u) => { u.onend?.(); },
+    addEventListener: () => {},
+    removeEventListener: () => {}
+  };
+}
+
+class MockUtterancePinTest {
+  constructor(text) { this.text = text; this.voice = null; this.lang = ''; this.rate = 1; }
+}
+
+await runTest('VHOOK-17: Voice pinned ONCE — greeting and all later utterances use the same voice object', async () => {
+  const voices = [
+    { name: 'Microsoft Hemant', lang: 'hi-IN', voiceURI: 'Microsoft Hemant Desktop', localService: true },
+    { name: 'Google हिन्दी',    lang: 'hi-IN', voiceURI: 'Google हिन्दी',           localService: false }
+  ];
+  const spokenVoices = [];
+  const mockSynth = {
+    speaking: false, pending: false,
+    getVoices: () => voices,
+    cancel: () => {},
+    speak: (u) => { spokenVoices.push(u.voice); u.onend?.(); }
+  };
+
+  const ctrl = createSpeechSynthesisController({
+    getSynth: () => mockSynth,
+    getUtteranceCtor: () => MockUtterancePinTest
+  });
+
+  ctrl.speak('नमस्ते', 'hi', () => {});
+  ctrl.speak('आपकी तकलीफ क्या है?', 'hi', () => {});
+  ctrl.speak('आपने बताया…', 'hi', () => {});
+
+  assert.equal(spokenVoices.length, 3, '3 utterances must have been spoken');
+  assert.equal(spokenVoices[0], spokenVoices[1], 'Utterances 1+2 must share exact same pinned voice object');
+  assert.equal(spokenVoices[1], spokenVoices[2], 'Utterances 2+3 must share exact same pinned voice object');
+  assert.equal(spokenVoices[0].name, 'Microsoft Hemant', 'localService voice preferred');
+});
+
+await runTest('VHOOK-18: getVoices() empty on first speak → waits for voiceschanged then pins; first & later utterances same voice', async () => {
+  const voices = [
+    { name: 'Google हिन्दी', lang: 'hi-IN', voiceURI: 'Google हिन्दी', localService: false }
+  ];
+  let voicesChangedCb = null;
+  let callCount = 0;
+  const mockSynth = {
+    speaking: false, pending: false,
+    getVoices: () => callCount++ === 0 ? [] : voices,
+    cancel: () => {},
+    speak: (u) => { u.onend?.(); },
+    addEventListener: (_evt, cb) => { voicesChangedCb = cb; },
+    removeEventListener: () => {}
+  };
+
+  const ctrl = createSpeechSynthesisController({
+    getSynth: () => mockSynth,
+    getUtteranceCtor: () => MockUtterancePinTest
+  });
+
+  let greetingDone = false;
+  ctrl.speak('नमस्ते', 'hi', () => { greetingDone = true; });
+  assert.equal(greetingDone, false, 'Must not have spoken yet (voices empty)');
+
+  voicesChangedCb?.();
+  assert.equal(greetingDone, true, 'Greeting must fire after voiceschanged');
+
+  const pin = ctrl.getPinnedInfo('hi');
+  assert.ok(pin, 'Voice must be pinned after voiceschanged');
+  assert.equal(pin.name, 'Google हिन्दी');
+
+  const spoken = [];
+  mockSynth.speak = (u) => { spoken.push(u.voice); u.onend?.(); };
+  ctrl.speak('अगला सवाल', 'hi', () => {});
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0], pin.voice, 'Second utterance must use the same pinned voice object');
+});
+
+await runTest('VHOOK-19: voiceschanged mid-session does NOT change the pinned voice if it still exists', async () => {
+  const voicesV1 = [
+    { name: 'Microsoft Hemant', lang: 'hi-IN', voiceURI: 'Microsoft Hemant Desktop', localService: true },
+    { name: 'Google हिन्दी',    lang: 'hi-IN', voiceURI: 'Google हिन्दी',           localService: false }
+  ];
+  const voicesV2 = [
+    { name: 'Google हिन्दी',    lang: 'hi-IN', voiceURI: 'Google हिन्दी',           localService: false },
+    { name: 'Microsoft Hemant', lang: 'hi-IN', voiceURI: 'Microsoft Hemant Desktop', localService: true }
+  ];
+
+  let currentVoices = voicesV1;
+  const mockSynth = makeMockSynth(() => currentVoices);
+  mockSynth.speak = (u) => { u.onend?.(); };
+
+  const ctrl = createSpeechSynthesisController({
+    getSynth: () => mockSynth,
+    getUtteranceCtor: () => MockUtterancePinTest
+  });
+
+  ctrl.speak('नमस्ते', 'hi', () => {});
+  const pinBefore = ctrl.getPinnedInfo('hi');
+  assert.equal(pinBefore.name, 'Microsoft Hemant');
+
+  currentVoices = voicesV2;
+  ctrl.handleVoicesChanged();
+
+  const pinAfter = ctrl.getPinnedInfo('hi');
+  assert.equal(pinAfter.voiceURI, pinBefore.voiceURI, 'Pin must NOT change when voice still present');
+});
+
+await runTest('VHOOK-20: Re-ordered voice list picks the same voice (deterministic ranking / voiceURI tie-break)', async () => {
+  const voices = [
+    { name: 'Generic Hindi B', lang: 'hi-IN', voiceURI: 'B-uri', localService: false },
+    { name: 'Generic Hindi A', lang: 'hi-IN', voiceURI: 'A-uri', localService: false }
+  ];
+  const reversed = [...voices].reverse();
+  const v1 = selectVoiceForLanguage(voices, 'hi');
+  const v2 = selectVoiceForLanguage(reversed, 'hi');
+  assert.equal(v1.voiceURI, v2.voiceURI, 'Must pick the same voice regardless of input order');
+  assert.equal(v1.voiceURI, 'A-uri');
+});
+
+await runTest('VHOOK-21: utterance.voice is set on every call; utterance.lang normalised (hi-IN / ta-IN)', async () => {
+  const voices = [
+    { name: 'Google हिन्दी', lang: 'hi-IN', voiceURI: 'Google हिन्दी', localService: false },
+    { name: 'Google தமிழ்',  lang: 'ta-IN', voiceURI: 'Google தமிழ்',  localService: false }
+  ];
+  const spoken = [];
+  const mockSynth = {
+    speaking: false, pending: false,
+    getVoices: () => voices,
+    cancel: () => {},
+    speak: (u) => { spoken.push({ voice: u.voice, lang: u.lang }); u.onend?.(); }
+  };
+
+  const ctrl = createSpeechSynthesisController({
+    getSynth: () => mockSynth,
+    getUtteranceCtor: () => MockUtterancePinTest
+  });
+
+  ctrl.speak('बुखार है', 'hi', () => {});
+  ctrl.speak('தலைவலி', 'ta', () => {});
+  ctrl.speak('दो दिन से', 'hi', () => {});
+
+  assert.equal(spoken.length, 3);
+  assert.ok(spoken[0].voice !== null, 'utterance.voice must not be null (hi)');
+  assert.ok(spoken[1].voice !== null, 'utterance.voice must not be null (ta)');
+  assert.equal(spoken[0].lang, 'hi-IN');
+  assert.equal(spoken[1].lang, 'ta-IN');
+  assert.equal(spoken[2].lang, 'hi-IN');
+  assert.equal(spoken[0].voice, spoken[2].voice, 'Both hi utterances must use same pinned voice');
+});
+
+await runTest('VHOOK-22: Utterance failure retries once with same voice; second failure shows text fallback and keeps pin', async () => {
+  const voices = [
+    { name: 'Google हिन्दी', lang: 'hi-IN', voiceURI: 'Google हिन्दी', localService: false }
+  ];
+  let speakCallCount = 0;
+  let fallbackText = null;
+
+  const mockSynth = {
+    speaking: false, pending: false,
+    getVoices: () => voices,
+    cancel: () => {},
+    speak: (u) => { speakCallCount++; u.onerror?.({ error: 'synthesis-failed' }); }
+  };
+
+  const ctrl = createSpeechSynthesisController({
+    getSynth: () => mockSynth,
+    getUtteranceCtor: () => MockUtterancePinTest,
+    onTextFallbackChange: (t) => { fallbackText = t; }
+  });
+
+  let doneCalled = false;
+  ctrl.speak('बुखार है', 'hi', () => { doneCalled = true; });
+  await new Promise(r => setTimeout(r, 50));
+
+  assert.equal(speakCallCount, 2, 'Must retry exactly once (2 total speak calls)');
+  assert.equal(fallbackText, 'बुखार है', 'Text fallback must show original text');
+  assert.equal(doneCalled, true, 'onDone must be called even after failure');
+
+  const pin = ctrl.getPinnedInfo('hi');
+  assert.ok(pin, 'Pin must remain after failure');
+  assert.equal(pin.name, 'Google हिन्दी', 'Pin must NOT switch to another voice on failure');
+});
+
+await runTest('VHOOK-23: Utterance log tracks last 5 spoken utterances with voice name and URI', async () => {
+  const voices = [
+    { name: 'Google हिन्दी', lang: 'hi-IN', voiceURI: 'Google हिन्दी', localService: false }
+  ];
+  const mockSynth = {
+    speaking: false, pending: false,
+    getVoices: () => voices,
+    cancel: () => {},
+    speak: (u) => { u.onend?.(); }
+  };
+
+  let lastLog = [];
+  const ctrl = createSpeechSynthesisController({
+    getSynth: () => mockSynth,
+    getUtteranceCtor: () => MockUtterancePinTest,
+    onUtteranceLogged: (log) => { lastLog = log; }
+  });
+
+  for (const t of ['एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह']) ctrl.speak(t, 'hi', () => {});
+
+  const finalLog = ctrl.getUtteranceLog();
+  assert.equal(finalLog.length, 5, 'Log must keep only last 5 utterances');
+  assert.equal(finalLog[finalLog.length - 1].text, 'छह', 'Last entry must be the most recent utterance');
+  assert.ok(finalLog.every(e => e.voiceName === 'Google हिन्दी'), 'All entries must name the pinned voice');
+  assert.ok(finalLog.every(e => e.voiceURI === 'Google हिन्दी'), 'All entries must have voiceURI');
+});
+
+await runTest('VHOOK-24: sanitizeTtsText strips English Nurse text and transliterates BP into native script', async () => {
+  assert.equal(
+    sanitizeTtsText('आवाज पहचानने में समस्या हो रही है। (Nurse: Speech recognition failed twice)', 'hi'),
+    'आवाज पहचानने में समस्या हो रही है।'
+  );
+  assert.equal(
+    sanitizeTtsText('तुरंत नर्स को बताएं। (Nurse)', 'hi'),
+    'तुरंत नर्स को बताएं।'
+  );
+  assert.equal(sanitizeTtsText('क्या आपका BP बढ़ा है?', 'hi'), 'क्या आपका बीपी बढ़ा है?');
+  assert.equal(sanitizeTtsText('உங்கள் BP அதிகமாக உள்ளதா?', 'ta'), 'உங்கள் பிபி அதிகமாக உள்ளதா?');
+});
+
 console.log('\n===============================================================');
-console.log(` FRONTEND VOICE TEST RESULTS: ${passed} / ${total} PASSED`);
+console.log(`   FRONTEND VOICE TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');
 if (passed !== total) {
   process.exit(1);

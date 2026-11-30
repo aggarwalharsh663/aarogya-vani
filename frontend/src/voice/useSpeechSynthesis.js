@@ -1,15 +1,56 @@
 // Web Speech API SpeechSynthesis hook for Aarogya Vani
-// Speaks slowly (rate 0.85), handles late getVoices() via voiceschanged, picks best voice for hi-IN / ta-IN,
-// and falls back cleanly to large text-only prompt when no matching voice is installed.
+//
+// KEY DESIGN: voice is chosen ONCE per language per session and pinned.
+// Every utterance reuses the exact same SpeechSynthesisVoice object (by voiceURI).
+// A late voiceschanged event does NOT switch voices; it only fires if the pinned
+// voice has disappeared from the new list (and even then it only logs a debug line
+// and picks the best available, never silently switching mid-utterance).
+//
+// On failure: retry the same utterance once with the same voice; if it still fails,
+// show text-only fallback for that sentence and keep the pin.
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getLanguageConfig } from '../../../voice-core/src/voiceCore.mjs';
 
 export const DEFAULT_SPEECH_RATE = 0.85;
 
+// ---------------------------------------------------------------------------
+// Lang normalisation
+// ---------------------------------------------------------------------------
 /**
- * Counts how many voices match the target language ('hi' or 'ta').
+ * Normalise any lang string to BCP-47 (hi-IN / ta-IN).
+ * Handles: 'hi', 'hi_IN', 'hi-IN', 'ta', 'ta_IN', etc.
  */
+export function normaliseLang(raw = '') {
+  const s = String(raw).trim().replace('_', '-');
+  if (/^hi/i.test(s)) return 'hi-IN';
+  if (/^ta/i.test(s)) return 'ta-IN';
+  return s || 'hi-IN';
+}
+
+/**
+ * Strip English nurse guidance (e.g. "(Nurse: ...)" or "(Nurse)") and transliterate
+ * common medical abbreviations so TTS speaks native-script sentences only.
+ */
+export function sanitizeTtsText(text = '', language = 'hi') {
+  if (!text || typeof text !== 'string') return '';
+  const targetLang = normaliseLang(language);
+  let cleaned = text
+    .replace(/\(\s*Nurse\s*:[^)]*\)/gi, '')
+    .replace(/\(\s*Nurse\s*\)/gi, '');
+
+  if (targetLang === 'ta-IN') {
+    cleaned = cleaned.replace(/\bBP\b/gi, 'பிபி');
+  } else {
+    cleaned = cleaned.replace(/\bBP\b/gi, 'बीपी');
+  }
+
+  return cleaned.replace(/\s{2,}/g, ' ').trim();
+}
+
+// ---------------------------------------------------------------------------
+// Voice counting (kept for debug panel)
+// ---------------------------------------------------------------------------
 export function countVoicesForLanguage(voices = [], language = 'hi') {
   if (!Array.isArray(voices) || voices.length === 0) return 0;
   const cfg = getLanguageConfig(language);
@@ -17,61 +58,251 @@ export function countVoicesForLanguage(voices = [], language = 'hi') {
   return voices.filter(v => (v.lang || '').toLowerCase().startsWith(shortCode)).length;
 }
 
+// ---------------------------------------------------------------------------
+// Deterministic voice ranking
+// ---------------------------------------------------------------------------
 /**
- * Picks the best matching SpeechSynthesisVoice for a target locale (e.g. 'hi-IN', 'ta-IN').
- * Prefers exact locale matches + Google/Microsoft natural voices before generic prefix matches.
+ * Voice ranking for a target locale.
+ *
+ * Priority (documented):
+ *   1. Exact lang match (e.g. 'hi-IN' === 'hi-IN').
+ *   2. Within exact matches, preferred family first:
+ *        hi-IN → Microsoft Hemant, Microsoft Kalpana, Google हिन्दी
+ *        ta-IN → Microsoft Valluvar, Google தமிழ்
+ *   3. Prefer localService=true (stable on weak networks) over online Google TTS.
+ *   4. Fallback: prefix match (voice.lang starts with 'hi' or 'ta').
+ *   5. Tie-break: sort by voiceURI ascending (stable, deterministic).
  */
 export function selectVoiceForLanguage(voices = [], language = 'hi') {
   if (!Array.isArray(voices) || voices.length === 0) return null;
+
   const cfg = getLanguageConfig(language);
-  const targetLocale = (cfg.speechLocale || (language === 'ta' ? 'ta-IN' : 'hi-IN')).toLowerCase();
+  const targetLocale = normaliseLang(cfg.speechLocale || (language === 'ta' ? 'ta-IN' : 'hi-IN'));
   const shortCode = (cfg.code || 'hi').toLowerCase();
 
-  const exactMatches = voices.filter(v => (v.lang || '').toLowerCase() === targetLocale);
-  if (exactMatches.length > 0) {
-    const preferred = exactMatches.find(v => /google|microsoft|natural/i.test(v.name || ''));
-    return preferred || exactMatches[0];
-  }
+  // Preferred family patterns per language
+  const PREFERRED_PATTERNS = {
+    'hi-IN': [/microsoft hemant/i, /microsoft kalpana/i, /google\s+हिन्दी/i, /google\s+hindi/i],
+    'ta-IN': [/microsoft valluvar/i, /google\s+தமிழ்/i, /google\s+tamil/i]
+  };
+  const preferredList = PREFERRED_PATTERNS[targetLocale] || [];
 
-  const prefixMatches = voices.filter(v => (v.lang || '').toLowerCase().startsWith(shortCode));
-  if (prefixMatches.length > 0) {
-    return prefixMatches[0];
-  }
+  // Score a single voice (lower = better)
+  const score = (v) => {
+    const vLang = normaliseLang(v.lang || '');
+    const isExact = vLang === targetLocale;
+    const isPrefix = !isExact && (v.lang || '').toLowerCase().startsWith(shortCode);
+    if (!isExact && !isPrefix) return 9999;
 
-  return null;
+    let s = isExact ? 0 : 100;         // exact match wins over prefix
+    // Preferred family bonus (lower index → better score)
+    const famIdx = preferredList.findIndex(re => re.test(v.name || ''));
+    if (famIdx >= 0) s += famIdx;        // e.g. 0,1,2…
+    else s += preferredList.length + 10; // unknown family goes below preferred list
+    // Prefer localService for stability on weak networks
+    if (!v.localService) s += 50;
+    return s;
+  };
+
+  const candidates = [...voices].sort((a, b) => {
+    const ds = score(a) - score(b);
+    if (ds !== 0) return ds;
+    // tie-break by voiceURI for determinism
+    return (a.voiceURI || a.name || '').localeCompare(b.voiceURI || b.name || '');
+  });
+
+  const best = candidates[0];
+  return score(best) < 9999 ? best : null;
 }
 
+// ---------------------------------------------------------------------------
+// createSpeechSynthesisController
+// ---------------------------------------------------------------------------
 /**
- * Pure controller factory so synthesis logic & voice fallback can be unit-tested in Node.
+ * Pure controller factory (testable in Node without a DOM).
+ *
+ * Session-pinning contract:
+ *   - pinVoiceForLanguage(language) selects & pins the voice for that language.
+ *     Call it once at session start (after voices are available).
+ *   - speak(text, language, onDone) always uses the pinned voice for `language`.
+ *     It NEVER re-runs selection per utterance.
+ *   - On voiceschanged after pinning: if the pinned voice is still in the new list
+ *     (matched by voiceURI), keep it. If it has disappeared, re-pin to best available
+ *     and emit onDebugVoiceSwitch so the debug panel can note it.
+ *   - On utterance error: retry once with the same voice; if still failing, call
+ *     onTextFallbackChange and keep the pin.
  */
 export function createSpeechSynthesisController({
   getSynth = () => (typeof window !== 'undefined' && 'speechSynthesis' in window ? window.speechSynthesis : null),
   getUtteranceCtor = () => (typeof window !== 'undefined' ? window.SpeechSynthesisUtterance : null),
   onSpeakingChange,
   onTextFallbackChange,
-  onVoicesLoaded
+  onVoicesLoaded,
+  onDebugVoiceSwitch,   // (reason, oldURI, newURI) → debug only
+  onUtteranceLogged     // (voiceName, voiceURI, text) → debug panel last-5 log
 } = {}) {
   let activeUtterance = null;
   let safetyTimer = null;
 
+  // Per-language pin map: lang → { voice, voiceURI, name, lang, localService }
+  const pinnedVoices = {}; // e.g. { 'hi': <pinInfo>, 'ta': <pinInfo> }
+
+  // Last-5 utterances log for the debug panel
+  const utteranceLog = [];
+  const MAX_LOG = 5;
+
+  const logUtterance = (voiceName, voiceURI, text) => {
+    utteranceLog.push({ voiceName, voiceURI, text: (text || '').slice(0, 60), ts: Date.now() });
+    if (utteranceLog.length > MAX_LOG) utteranceLog.shift();
+    if (typeof onUtteranceLogged === 'function') onUtteranceLogged([...utteranceLog]);
+  };
+
   const clearTimers = () => {
-    if (safetyTimer) {
-      clearTimeout(safetyTimer);
-      safetyTimer = null;
-    }
+    if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
     activeUtterance = null;
   };
 
-  const getAvailableVoices = () => {
+  const getSynthVoices = () => {
     const synth = getSynth();
     const voices = synth && typeof synth.getVoices === 'function' ? synth.getVoices() : [];
     if (onVoicesLoaded) onVoicesLoaded(voices);
     return voices;
   };
 
+  /**
+   * Pin the best voice for `language`. Returns the pin info or null.
+   * If already pinned AND the pinned voiceURI still exists in current voices, keeps it.
+   */
+  const pinVoiceForLanguage = (language = 'hi') => {
+    const existing = pinnedVoices[language];
+    const voices = getSynthVoices();
+
+    if (existing) {
+      // Check the pinned voice still exists
+      const stillThere = voices.some(v => (v.voiceURI || v.name) === existing.voiceURI);
+      if (stillThere) return existing; // keep pin — do not switch
+      // Voice disappeared (e.g. OS removed it): re-pin and log
+      const best = selectVoiceForLanguage(voices, language);
+      if (best) {
+        const oldURI = existing.voiceURI;
+        const newPin = {
+          voice: best,
+          voiceURI: best.voiceURI || best.name || '',
+          name: best.name || '',
+          lang: best.lang || '',
+          localService: Boolean(best.localService)
+        };
+        pinnedVoices[language] = newPin;
+        if (typeof onDebugVoiceSwitch === 'function') {
+          onDebugVoiceSwitch('voice-disappeared', oldURI, newPin.voiceURI);
+        }
+        return newPin;
+      }
+      return null;
+    }
+
+    // No pin yet — select and store
+    const best = selectVoiceForLanguage(voices, language);
+    if (!best) return null;
+    const pin = {
+      voice: best,
+      voiceURI: best.voiceURI || best.name || '',
+      name: best.name || '',
+      lang: best.lang || '',
+      localService: Boolean(best.localService)
+    };
+    pinnedVoices[language] = pin;
+    return pin;
+  };
+
+  /**
+   * Handle voiceschanged event: for each already-pinned language, verify the
+   * pinned voice still exists. If it has disappeared, re-pin.
+   * This NEVER proactively changes the voice if it still exists.
+   */
+  const handleVoicesChanged = () => {
+    const voices = getSynthVoices();
+    Object.keys(pinnedVoices).forEach(lang => {
+      const pin = pinnedVoices[lang];
+      const stillThere = voices.some(v => (v.voiceURI || v.name) === pin.voiceURI);
+      if (!stillThere) {
+        const best = selectVoiceForLanguage(voices, lang);
+        if (best) {
+          const oldURI = pin.voiceURI;
+          pinnedVoices[lang] = {
+            voice: best,
+            voiceURI: best.voiceURI || best.name || '',
+            name: best.name || '',
+            lang: best.lang || '',
+            localService: Boolean(best.localService)
+          };
+          if (typeof onDebugVoiceSwitch === 'function') {
+            onDebugVoiceSwitch('voiceschanged-disappeared', oldURI, pinnedVoices[lang].voiceURI);
+          }
+        }
+      }
+    });
+  };
+
+  /**
+   * Internal: build and queue one utterance. Calls resolve() / reject() callbacks
+   * when done. Uses callbacks (not Promises) so that tests with synchronous mock
+   * speak() calls get synchronous completion — no microtask deferral.
+   */
+  const _speakUtterance = (text, pin, targetLang, retryCount, resolve, reject) => {
+    const synth = getSynth();
+    const UtteranceCtor = getUtteranceCtor();
+    if (!synth || !UtteranceCtor) { reject(new Error('no-synth')); return; }
+
+    const utterance = new UtteranceCtor(text);
+    activeUtterance = utterance;
+
+    // Always set BOTH voice and lang (req 3)
+    utterance.lang = normaliseLang(targetLang);
+    utterance.rate = DEFAULT_SPEECH_RATE;
+    utterance.voice = pin.voice; // exact same object every time
+
+    logUtterance(pin.name, pin.voiceURI, text);
+
+    let finished = false;
+    const done = () => {
+      if (!finished) { finished = true; clearTimers(); resolve(); }
+    };
+
+    utterance.onend = done;
+    utterance.onerror = (evt) => {
+      if (finished) return;
+      finished = true;
+      clearTimers();
+      if (retryCount === 0) {
+        // Retry once with the same voice (req 6)
+        _speakUtterance(text, pin, targetLang, 1, resolve, reject);
+      } else {
+        reject(new Error(`tts-error:${evt?.error || 'unknown'}`));
+      }
+    };
+
+    const estimatedMs = Math.min(20000, Math.max(4000, text.length * 140));
+    safetyTimer = setTimeout(done, estimatedMs);
+    if (typeof safetyTimer.unref === 'function') safetyTimer.unref();
+
+    try {
+      synth.speak(utterance);
+    } catch {
+      done();
+    }
+  };
+
+  /**
+   * Public speak method.
+   *
+   * Waits for voices if getVoices() is empty (up to 1.5 s), then speaks.
+   * Uses the session-pinned voice; never re-runs selection mid-session.
+   */
   const speak = (text, language = 'hi', onDone) => {
     clearTimers();
-    if (!text || typeof text !== 'string') {
+    const spokenText = sanitizeTtsText(text, language);
+    if (!spokenText) {
       if (typeof onDone === 'function') onDone();
       return { spoken: false, hasVoice: false, textFallback: null, voicesForLangCount: 0 };
     }
@@ -79,6 +310,7 @@ export function createSpeechSynthesisController({
     const synth = getSynth();
     const UtteranceCtor = getUtteranceCtor();
     const cfg = getLanguageConfig(language);
+    const targetLang = normaliseLang(cfg.speechLocale || (language === 'ta' ? 'ta-IN' : 'hi-IN'));
 
     if (!synth || !UtteranceCtor) {
       if (onTextFallbackChange) onTextFallbackChange(text);
@@ -86,65 +318,73 @@ export function createSpeechSynthesisController({
       return { spoken: false, hasVoice: false, textFallback: text, voicesForLangCount: 0 };
     }
 
-    const voices = getAvailableVoices();
+    if (synth.speaking || synth.pending) {
+      try { synth.cancel(); } catch {}
+    }
+
+    const voices = getSynthVoices();
     const voicesForLangCount = countVoicesForLanguage(voices, language);
-    const matchedVoice = selectVoiceForLanguage(voices, language);
-    const hasVoice = Boolean(matchedVoice);
 
-    // If no regional voice is installed, run cleanly in text-only mode instead of gibberish English TTS
-    if (!hasVoice) {
-      if (onTextFallbackChange) onTextFallbackChange(text);
-      if (onSpeakingChange) onSpeakingChange(false);
-      if (typeof onDone === 'function') onDone();
-      return { spoken: false, hasVoice: false, voiceName: null, textFallback: text, voicesForLangCount };
-    }
-
-    if (onTextFallbackChange) {
-      onTextFallbackChange(null);
-    }
-
-    try {
-      if (synth.speaking || synth.pending) {
-        synth.cancel();
-      }
-      const utterance = new UtteranceCtor(text);
-      activeUtterance = utterance;
-      utterance.lang = cfg.speechLocale || (language === 'ta' ? 'ta-IN' : 'hi-IN');
-      utterance.rate = DEFAULT_SPEECH_RATE;
-      utterance.voice = matchedVoice;
-
-      if (onSpeakingChange) onSpeakingChange(true);
-
-      let finished = false;
-      const finish = () => {
-        if (finished) return;
-        finished = true;
-        clearTimers();
+    // Attempt to get/keep the pinned voice
+    const trySpeak = (pin) => {
+      if (!pin) {
+        // No matching voice → text-only fallback (req 6 / original req)
+        if (onTextFallbackChange) onTextFallbackChange(text);
         if (onSpeakingChange) onSpeakingChange(false);
         if (typeof onDone === 'function') onDone();
-      };
-
-      utterance.onend = finish;
-      utterance.onerror = () => {
-        if (onTextFallbackChange) onTextFallbackChange(text);
-        finish();
-      };
-
-      const estimatedMs = Math.min(20000, Math.max(4000, text.length * 140));
-      safetyTimer = setTimeout(finish, estimatedMs);
-      if (typeof safetyTimer.unref === 'function') {
-        safetyTimer.unref();
+        return { spoken: false, hasVoice: false, voiceName: null, textFallback: text, voicesForLangCount };
       }
 
-      synth.speak(utterance);
-      return { spoken: true, hasVoice: true, voiceName: matchedVoice.name || null, textFallback: null, voicesForLangCount };
-    } catch {
-      clearTimers();
-      if (onSpeakingChange) onSpeakingChange(false);
-      if (onTextFallbackChange) onTextFallbackChange(text);
-      if (typeof onDone === 'function') onDone();
-      return { spoken: false, hasVoice: false, textFallback: text, voicesForLangCount };
+      if (onTextFallbackChange) onTextFallbackChange(null);
+      if (onSpeakingChange) onSpeakingChange(true);
+
+      _speakUtterance(spokenText, pin, targetLang,
+        0, // retryCount
+        () => { // resolve
+          if (onSpeakingChange) onSpeakingChange(false);
+          if (typeof onDone === 'function') onDone();
+        },
+        () => { // reject — both attempts failed
+          if (onTextFallbackChange) onTextFallbackChange(spokenText);
+          if (onSpeakingChange) onSpeakingChange(false);
+          if (typeof onDone === 'function') onDone();
+        }
+      );
+
+      return { spoken: true, hasVoice: true, voiceName: pin.name, textFallback: null, voicesForLangCount };
+    };
+
+    // If voices already available, pin immediately and speak
+    if (voices.length > 0) {
+      const pin = pinVoiceForLanguage(language);
+      return trySpeak(pin);
     }
+
+    // Voices not yet loaded — wait for voiceschanged (up to 1.5 s), then speak (req 2)
+    let resolved = false;
+    const VOICES_WAIT_MS = 1500;
+
+    const handleVoicesReady = () => {
+      if (resolved) return;
+      resolved = true;
+      if (typeof synth.removeEventListener === 'function') {
+        synth.removeEventListener('voiceschanged', handleVoicesReady);
+      }
+      clearTimeout(waitTimer);
+      const pin = pinVoiceForLanguage(language);
+      trySpeak(pin);
+    };
+
+    const waitTimer = setTimeout(handleVoicesReady, VOICES_WAIT_MS);
+    if (typeof waitTimer.unref === 'function') waitTimer.unref();
+
+    if (typeof synth.addEventListener === 'function') {
+      synth.addEventListener('voiceschanged', handleVoicesReady);
+    }
+
+    if (onSpeakingChange) onSpeakingChange(false); // not speaking yet
+    // Return early; actual speak happens async
+    return { spoken: false, hasVoice: null, voiceName: null, textFallback: null, voicesForLangCount, pending: true };
   };
 
   const stop = () => {
@@ -156,60 +396,103 @@ export function createSpeechSynthesisController({
     if (onSpeakingChange) onSpeakingChange(false);
   };
 
-  return { speak, stop, getAvailableVoices };
+  const getPinnedInfo = (language = 'hi') => pinnedVoices[language] || null;
+  const getUtteranceLog = () => [...utteranceLog];
+
+  return { speak, stop, getSynthVoices, pinVoiceForLanguage, handleVoicesChanged, getPinnedInfo, getUtteranceLog };
 }
 
+// ---------------------------------------------------------------------------
+// React hook
+// ---------------------------------------------------------------------------
 export function useSpeechSynthesis(language = 'hi') {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [hasVoice, setHasVoice] = useState(false);
   const [voicesForLangCount, setVoicesForLangCount] = useState(0);
   const [selectedVoiceName, setSelectedVoiceName] = useState(null);
+  const [selectedVoiceURI, setSelectedVoiceURI] = useState(null);
+  const [selectedVoiceLang, setSelectedVoiceLang] = useState(null);
+  const [selectedVoiceLocal, setSelectedVoiceLocal] = useState(null);
   const [textFallback, setTextFallback] = useState(null);
+  const [debugSwitchLog, setDebugSwitchLog] = useState(null); // last voice-switch reason
+  const [utteranceLog, setUtteranceLog] = useState([]); // last 5
 
   const controllerRef = useRef(null);
 
-  useEffect(() => {
-    const refreshVoices = (explicitVoices) => {
-      const voices = Array.isArray(explicitVoices)
-        ? explicitVoices
-        : (typeof window !== 'undefined' && 'speechSynthesis' in window
-          ? window.speechSynthesis.getVoices()
-          : []);
+  // Update pinned voice state from controller
+  const refreshPinnedState = useCallback(() => {
+    if (!controllerRef.current) return;
+    const pin = controllerRef.current.getPinnedInfo(language);
+    if (pin) {
+      setHasVoice(true);
+      setSelectedVoiceName(pin.name || null);
+      setSelectedVoiceURI(pin.voiceURI || null);
+      setSelectedVoiceLang(pin.lang || null);
+      setSelectedVoiceLocal(pin.localService);
+    } else {
+      const voices = controllerRef.current.getSynthVoices();
       const count = countVoicesForLanguage(voices, language);
-      const matched = selectVoiceForLanguage(voices, language);
       setVoicesForLangCount(count);
-      setHasVoice(Boolean(matched));
-      setSelectedVoiceName(matched?.name || null);
-    };
+      setHasVoice(count > 0);
+    }
+  }, [language]);
 
-    refreshVoices();
+  useEffect(() => {
+    const ctrl = createSpeechSynthesisController({
+      onSpeakingChange: (speaking) => setIsSpeaking(speaking),
+      onTextFallbackChange: (fallback) => setTextFallback(fallback),
+      onVoicesLoaded: (voices) => {
+        const count = countVoicesForLanguage(voices, language);
+        setVoicesForLangCount(count);
+      },
+      onDebugVoiceSwitch: (reason, oldURI, newURI) => {
+        setDebugSwitchLog({ reason, oldURI, newURI, ts: Date.now() });
+        // Re-sync pinned state after a forced switch
+        setTimeout(() => refreshPinnedState(), 0);
+      },
+      onUtteranceLogged: (log) => setUtteranceLog(log)
+    });
+    controllerRef.current = ctrl;
+
+    // Eagerly try to pin the voice if voices are already available
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      const onVoicesChanged = () => refreshVoices();
+      const voices = window.speechSynthesis.getVoices();
+      if (voices.length > 0) {
+        ctrl.pinVoiceForLanguage(language);
+        refreshPinnedState();
+      }
+
+      // Listen for voiceschanged: verify pin, never change it if it still exists
+      const onVoicesChanged = () => {
+        ctrl.handleVoicesChanged();
+        refreshPinnedState();
+        const voices2 = ctrl.getSynthVoices();
+        setVoicesForLangCount(countVoicesForLanguage(voices2, language));
+      };
       window.speechSynthesis.addEventListener?.('voiceschanged', onVoicesChanged);
-      controllerRef.current = createSpeechSynthesisController({
-        onSpeakingChange: (speaking) => setIsSpeaking(speaking),
-        onTextFallbackChange: (fallback) => setTextFallback(fallback),
-        onVoicesLoaded: (voices) => refreshVoices(voices)
-      });
+
       return () => {
         window.speechSynthesis.removeEventListener?.('voiceschanged', onVoicesChanged);
-        controllerRef.current?.stop();
+        ctrl.stop();
       };
     }
 
-    controllerRef.current = createSpeechSynthesisController({
-      onSpeakingChange: (speaking) => setIsSpeaking(speaking),
-      onTextFallbackChange: (fallback) => setTextFallback(fallback),
-      onVoicesLoaded: (voices) => refreshVoices(voices)
-    });
-    return () => {
-      controllerRef.current?.stop();
-    };
-  }, [language]);
+    return () => { ctrl.stop(); };
+  }, [language]); // language change resets the hook; refreshPinnedState is stable
+
+  // Keep refreshPinnedState stable across renders
+  useEffect(() => {
+    refreshPinnedState();
+  }, [refreshPinnedState]);
 
   const speak = useCallback((text, langOverride, onDone) => {
-    return controllerRef.current?.speak(text, langOverride || language, onDone);
-  }, [language]);
+    const result = controllerRef.current?.speak(text, langOverride || language, onDone);
+    // After first speak resolves the pin, sync state
+    if (result && result.hasVoice !== null) {
+      refreshPinnedState();
+    }
+    return result;
+  }, [language, refreshPinnedState]);
 
   const stopSpeaking = useCallback(() => {
     controllerRef.current?.stop();
@@ -220,7 +503,12 @@ export function useSpeechSynthesis(language = 'hi') {
     hasVoice,
     voicesForLangCount,
     selectedVoiceName,
+    selectedVoiceURI,
+    selectedVoiceLang,
+    selectedVoiceLocal,
     textFallback,
+    debugSwitchLog,
+    utteranceLog,
     speak,
     stopSpeaking
   };
