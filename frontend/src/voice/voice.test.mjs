@@ -885,6 +885,65 @@ await runTest('VHOOK-28: disappearing pinned voice with no replacement deletes p
   assert.ok(Boolean(res.textFallback), 'speak() must return truthy textFallback when no replacement exists');
 });
 
+await runTest('VHOOK-29: synchronous exception from synth.speak() routes through error retry path, enables textFallback after 2 failures, and never reports success', async () => {
+  const voices = [
+    { name: 'Google हिन्दी', lang: 'hi-IN', voiceURI: 'Google हिन्दी', localService: false }
+  ];
+
+  // Case 1: speak() throws once, then succeeds on retry with the same pinned voice
+  let attempts1 = 0;
+  let fallback1 = null;
+  let done1 = 0;
+  const seenVoices1 = [];
+  const mockSynth1 = {
+    speaking: false, pending: false,
+    getVoices: () => voices,
+    cancel: () => {},
+    speak: (u) => {
+      attempts1 += 1;
+      seenVoices1.push(u.voice);
+      if (attempts1 === 1) throw new Error('AudioContext not allowed');
+      u.onend?.();
+    }
+  };
+  const ctrl1 = createSpeechSynthesisController({
+    getSynth: () => mockSynth1,
+    getUtteranceCtor: () => MockUtterancePinTest,
+    onTextFallbackChange: (val) => { fallback1 = val; }
+  });
+  const res1 = ctrl1.speak('नमस्ते', 'hi', () => { done1 += 1; });
+  assert.equal(attempts1, 2, 'First throw must retry once');
+  assert.strictEqual(seenVoices1[0], seenVoices1[1], 'Retry must use the same pinned voice');
+  assert.equal(done1, 1, 'Flow must complete after retry succeeds');
+  assert.equal(fallback1, null, 'Text fallback must remain null when retry succeeds');
+  assert.equal(res1.spoken, true, 'spoken should be true when retry succeeds');
+
+  // Case 2: speak() throws twice -> text fallback shown, flow continues, never reports spoken=true
+  let attempts2 = 0;
+  let fallback2 = null;
+  let done2 = 0;
+  const mockSynth2 = {
+    speaking: false, pending: false,
+    getVoices: () => voices,
+    cancel: () => {},
+    speak: () => {
+      attempts2 += 1;
+      throw new Error('Synthesis failed');
+    }
+  };
+  const ctrl2 = createSpeechSynthesisController({
+    getSynth: () => mockSynth2,
+    getUtteranceCtor: () => MockUtterancePinTest,
+    onTextFallbackChange: (val) => { fallback2 = val; }
+  });
+  const res2 = ctrl2.speak('आपका नाम क्या है?', 'hi', () => { done2 += 1; });
+  assert.equal(attempts2, 2, 'Should try initial + 1 retry = 2 attempts');
+  assert.ok(Boolean(fallback2), 'Text fallback must be shown after 2 throws');
+  assert.equal(done2, 1, 'Flow must continue via onDone after 2 throws');
+  assert.equal(res2.spoken, false, 'Must never report spoken=true when speak() threw twice');
+  assert.ok(Boolean(res2.textFallback), 'Returned result must include textFallback');
+});
+
 console.log('\n===============================================================');
 console.log(`   FRONTEND VOICE TEST RESULTS: ${passed} / ${total} PASSED`);
 console.log('===============================================================\n');

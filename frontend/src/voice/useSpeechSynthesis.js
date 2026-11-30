@@ -310,12 +310,10 @@ export function createSpeechSynthesisController({
       if (!finished && isCurrent()) { finished = true; clearTimers(); resolve(); }
     };
 
-    utterance.onend = done;
-    utterance.onerror = (evt) => {
+    const handleFailure = (errCode) => {
       if (finished || !isCurrent()) return;
       finished = true;
       clearTimers();
-      const errCode = evt?.error;
       // Intentional cancellation/interruption must never retry
       if (errCode === 'canceled' || errCode === 'interrupted') {
         resolve();
@@ -328,6 +326,9 @@ export function createSpeechSynthesisController({
         reject(new Error(`tts-error:${errCode || 'unknown'}`));
       }
     };
+
+    utterance.onend = done;
+    utterance.onerror = (evt) => handleFailure(evt?.error);
 
     const handleSafetyTimeout = () => {
       if (finished || !isCurrent()) return;
@@ -378,8 +379,8 @@ export function createSpeechSynthesisController({
 
     try {
       synth.speak(utterance);
-    } catch {
-      done();
+    } catch (err) {
+      handleFailure(err?.message || 'speak-throw');
     }
   };
 
@@ -428,6 +429,7 @@ export function createSpeechSynthesisController({
       if (onTextFallbackChange) onTextFallbackChange(null);
       if (onSpeakingChange) onSpeakingChange(true);
 
+      let syncFailed = false;
       _speakUtterance(spokenText, pin, targetLang,
         0, // retryCount
         () => { // resolve
@@ -435,12 +437,16 @@ export function createSpeechSynthesisController({
           if (typeof onDone === 'function') onDone();
         },
         () => { // reject — both attempts failed
+          syncFailed = true;
           if (onTextFallbackChange) onTextFallbackChange(spokenText);
           if (onSpeakingChange) onSpeakingChange(false);
           if (typeof onDone === 'function') onDone();
         }
       );
 
+      if (syncFailed) {
+        return { spoken: false, hasVoice: true, voiceName: pin.name, textFallback: spokenText, voicesForLangCount };
+      }
       return { spoken: true, hasVoice: true, voiceName: pin.name, textFallback: null, voicesForLangCount };
     };
 
